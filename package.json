@@ -1,0 +1,19 @@
+{
+  "name": "songbinder",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Songbinder: Vale of the First Song — a third-person bard twisting prototype.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "package": "node scripts/package.mjs"
+  },
+  "dependencies": {
+    "three": "^0.169.0"
+  },
+  "devDependencies": {
+    "vite": "^5.4.10"
+  }
+}
