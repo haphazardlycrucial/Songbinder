@@ -192,6 +192,24 @@ every three seconds, five ticks, and drags it onto you. **Song of the Silver Bow
 spectral bow while it plays and looses an arrow at your target every two seconds; both need a
 selected foe.
 
+### The songbook and the song bar
+
+Ten slots sit along the bottom, keyed **1–9 and 0**. The key belongs to the slot, not the song, so
+rearranging the bar never moves a key out from under your fingers. Two or three of those slots may
+hold a song you only want between pulls — a verse of regeneration, a poison for a particular mob —
+while the twist still caps how many can overlap once the fight starts.
+
+The bar itself is deliberately narrow: one tile per slot carrying the role sigil, the slot's key and
+a sliver showing how much of that song is left. Hover a tile for its name, cast time, duration, reach
+and its line of flavour; five wide cards naming every song would fill the bottom of the screen and
+still tell you less.
+
+**H** opens the songbook: every song the vale knows down the left, the entry on the right, and the
+ten-slot bar along the bottom. Click a slot to arm it and then a song to fill it — or pick the song
+first and then the slot. A song already on the belt moves rather than duplicating, swapping with
+whatever was in the slot. The book pauses the vale, like the character sheet, so nothing has to be
+rearranged mid-pull. There is no save file yet, so the belt lasts the session.
+
 ### Controls
 
 | Input | Action |
@@ -207,8 +225,8 @@ selected foe.
 | Numpad 8 5 4 6 | Move — 8 forward, 5 back, 4 / 6 strafe (the numpad never sings) |
 | / | Autorun — press / again, or press forward / back, to stop (strafing keeps it on) |
 | Space | Hop |
-| 1 / 2 / 3 / 4 / 5 | Sing a song |
-| Click a song card | Sing that song; click it again while singing to cancel |
+| 1 – 9, 0 | Sing the song on that bar slot |
+| Click a song tile | Sing that song; click it again while singing to cancel |
 | Same key again | Cancel that song mid-cast |
 | Shift + key | Release a song that is already playing |
 | X | Release every song |
@@ -308,18 +326,22 @@ src/
     StatData.js      the six attributes, derived stats and tooltip copy
     SongData.js      song definitions as data + stat resolution
     SongSystem.js    the twisting state machine
+    Loadout.js       the ten bar slots: which song sits on which key
     Targeting.js     cursor picking: hover, click, selection rings
     Damage.js        the damage pipeline and the Combat entry point
     Workers.js       fellers and sawyer: tree claims, hauling, mill feed, the cart run, work hours
   camera/
     CameraRig.js     orbit, smooth zoom, camera collision, a room profile indoors
   ui/
-    HUD.js           the frame: player frame, song cards, twist meter, nameplates, toasts
+    HUD.js           the frame: player frame, song bar, twist meter, nameplates, toasts
     Compass.js       heading strip, cardinals, landmark pins
-    Overlay.js       boot, pause, songbook, downed screens
+    Overlay.js       boot, pause and downed screens
+    Songbook.js      the ledger: songs, entries and the ten-slot bar
+    Sigils.js        the role sigils shared by the bar and the book
     CharacterSheet.js attributes, point spending, derived numbers, tooltips
     styles.css
     sheet.css        character sheet layout and tooltip styling
+    songbook.css     songbook layout
   audio/
     AudioSystem.js   procedural WebAudio: one arpeggio per active song
 ```
@@ -330,6 +352,7 @@ src/
 | --- | --- |
 | How fast / how far / how hard? | `core/Config.js` |
 | Which key does what? | `core/Config.js` (`controls`) |
+| Which songs are on the bar, and on which key? | `systems/Loadout.js` |
 | What is a song? | `systems/SongData.js` |
 | What are my attributes, and what do they change? | `systems/StatData.js` |
 | What time is it, and what does the sky look like? | `systems/DayCycle.js`, keyframes in `systems/DayData.js` |
@@ -347,8 +370,9 @@ src/
 
 ## Extending it
 
-**A new song** is a data entry in `SongData.js` — key, cast time, duration, radius, and an
-effect payload. Add a card colour and the HUD, audio and overlay pick it up automatically.
+**A new song** is a data entry in `SongData.js` — cast time, duration, radius and an effect
+payload. Add a colour and it appears in the songbook and the audio immediately; put it on a bar
+slot to carry it. No key is assigned here: keys belong to slots.
 
 **A new lantern** is a row in `LanternData.js` — colour, size, radius and the stats it grants.
 `Shift + L` pages through the rows until there is an inventory to hold them; a placed lamp is a

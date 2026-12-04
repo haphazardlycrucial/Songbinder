@@ -7,6 +7,7 @@ import { Terrain } from './Terrain.js';
 import { Collision } from './Collision.js';
 import { buildCave } from './Cave.js';
 import { buildProps } from './Props.js';
+import { buildTrainingGround } from './TrainingGround.js';
 import { Bunkhouse } from './Bunkhouse.js';
 import { WORLD_DATA } from './WorldData.js';
 
@@ -28,6 +29,10 @@ export class World {
 
     this.props = buildProps(WORLD_DATA, this.terrain, this.collision, lighting);
     this.group.add(this.props.group);
+
+    // The distance bands are painted after the props so the ground they sit on
+    // is the cleared ground they were meant for.
+    this.group.add(buildTrainingGround(WORLD_DATA, this.terrain));
 
     this.bunkhouse = new Bunkhouse(
       this.group,

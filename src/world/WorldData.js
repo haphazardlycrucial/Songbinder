@@ -64,6 +64,24 @@ CAMP.lanterns = [
   { x: CAMP.x - 4.4, z: CAMP.z + 14.2 },
 ];
 
+// The measuring ring: a scarecrow on a clear patch north-west of the shrine,
+// ringed by bands every step metres out to a song's reach. No props grow
+// inside it, so a cast is never broken up by a tree you forgot was there.
+//
+// It sits 41.8 m out, a little off the line the spawn camera already faces so
+// the shrine crystal does not stand in front of the scarecrow. That is close to
+// the least it can be moved and still leave the whole 30 m sweep clear: the
+// shrine stones stand 7.5 m from the spawn, so any closer and the outer band
+// would run through them.
+const TRAINING = {
+  name: 'The Measuring Ring',
+  x: -42,
+  z: 102,
+  radius: 32,
+  reach: 30,
+  step: 5,
+};
+
 // A ring of standing timber, with a gap toward the trail for the way in.
 CAMP.trees = [88, 118, 152, 186, 220, 254, 288, 322, 340, 22].map((deg, i) => {
   const a = (deg * Math.PI) / 180;
@@ -82,6 +100,7 @@ export const WORLD_DATA = {
 
   spawn: { x: -30, z: 62 },
   respawn: { x: -22, z: 50 },
+  training: TRAINING,
   // The plinth is a step you can stand on; its top is flat and walkable.
   shrine: { x: -30, z: 62, radius: 8, plinthRadius: 1.5, plinthTop: 0.6 },
   camp: CAMP,
@@ -114,6 +133,9 @@ export const WORLD_DATA = {
   ],
 
   spawns: [
+    // The scarecrow stands at the centre of the measuring ring, facing the
+    // shrine so you walk up to its front.
+    { type: 'dummy', x: TRAINING.x, z: TRAINING.z, facing: 2.85 },
     { type: 'grubber', x: 71.4, z: -64.3, facing: 3.6 },
     { type: 'skitterling', x: 28.0, z: -88.7, facing: 1.0 },
     { type: 'brute', x: 59.0, z: -92.5, facing: 4.4 },

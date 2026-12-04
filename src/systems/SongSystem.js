@@ -12,7 +12,7 @@
  * Shift + key cancels that song while it plays. X stops everything.
  */
 import { CONFIG } from '../core/Config.js';
-import { SONGS, SONG_BY_KEY, resolveSong } from './SongData.js';
+import { SONGS, resolveSong } from './SongData.js';
 
 export class SongSystem {
   constructor(bus, player, enemies, targeting = null) {
@@ -109,12 +109,6 @@ export class SongSystem {
       if (distance > def.range) return { event: 'song:out-of-range', target };
     }
     return null;
-  }
-
-  pressKey(code, opts) {
-    const def = SONG_BY_KEY.get(code);
-    if (def) this.press(def, opts);
-    return !!def;
   }
 
   cancelCast() {
@@ -311,16 +305,22 @@ export class SongSystem {
             remaining: Math.max(0, this.cast.resolved.castTime - this.cast.elapsed),
           }
         : null,
-      songs: SONGS.map((def) => {
-        const entry = this.active.get(def.id);
-        const casting = this.cast && this.cast.def.id === def.id;
-        return {
-          def,
-          state: casting ? 'casting' : entry ? 'active' : 'idle',
-          progress: entry ? Math.max(0, (entry.until - this.time) / entry.resolved.duration) : 0,
-          remaining: entry ? Math.max(0, entry.until - this.time) : 0,
-        };
-      }),
+      // Keyed by id: the bar asks for the state of the songs it carries, and
+      // a song that is not on the bar simply is not asked about.
+      songs: Object.fromEntries(
+        SONGS.map((def) => {
+          const entry = this.active.get(def.id);
+          const casting = this.cast && this.cast.def.id === def.id;
+          return [
+            def.id,
+            {
+              state: casting ? 'casting' : entry ? 'active' : 'idle',
+              progress: entry ? Math.max(0, (entry.until - this.time) / entry.resolved.duration) : 0,
+              remaining: entry ? Math.max(0, entry.until - this.time) : 0,
+            },
+          ];
+        })
+      ),
       twist: this.active.size,
       max: CONFIG.songs.twistDisplayMax,
       speedMult: this.getSpeedMultiplier(),

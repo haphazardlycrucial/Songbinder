@@ -2,25 +2,19 @@
  * HUD — the interface layer. Reads snapshots, writes DOM. Never touches the
  * simulation; every piece of feedback arrives through the event bus or update().
  */
-import { SONGS } from '../systems/SongData.js';
 import { CONFIG } from '../core/Config.js';
 import { Compass } from './Compass.js';
 import { clamp, toMph } from '../core/MathUtils.js';
+import { ROLE_WORDS, sigilSvg } from './Sigils.js';
 
-/** Hand-drawn sigils, inline so the game stays asset-free. */
-const SIGILS = {
-  speed: '<path d="M4 12 L9 4 L14 12"/><path d="M4 17 L9 9 L14 17" opacity=".45"/>',
-  slow: '<path d="M3 8 q3 3 6 0 t6 0"/><path d="M3 13 q3 3 6 0 t6 0" opacity=".5"/>',
-  pacify:
-    '<path d="M13.5 4 a6.5 6.5 0 1 0 0 12 a5 5 0 1 1 0 -12"/><circle cx="15.4" cy="5.6" r=".9"/>',
-  damage: '<path d="M4 15 L15 4"/><path d="M10 4 L15 4 L15 9"/><path d="M4 9 L4 15 L10 15" opacity=".45"/>',
-  ranged: '<path d="M5 3c6 2 6 11 0 13"/><path d="M5 3v13" opacity=".45"/><path d="M3 9.5h11"/><path d="M11 7.5l3 2-3 2"/>',
-};
-
-const ROLE_WORDS = { speed: 'tempo', slow: 'slow', pacify: 'calm', damage: 'damage', ranged: 'ranged' };
-
-function sigilSvg(role) {
-  return `<svg viewBox="0 0 19 19" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SIGILS[role] ?? ''}</svg>`;
+/** The tooltip's one-line summary: cast, duration, and where it lands. */
+function describeSong(def) {
+  const reach = def.targeted
+    ? `${def.range} paces, one target`
+    : def.radius
+      ? `${def.radius} paces around`
+      : 'on you';
+  return `${def.castTime}s cast · ${def.duration}s · ${reach}`;
 }
 
 function hexToRgba(hex, alpha) {
@@ -31,13 +25,16 @@ function hexToRgba(hex, alpha) {
 }
 
 export class HUD {
-  constructor(container, bus, world, handlers = {}) {
+  constructor(container, bus, world, handlers = {}, loadout = null) {
     this.bus = bus;
     this.world = world;
-    // Any action the HUD can call back into (today: clicking a song card).
+    // Any action the HUD can call back into (today: clicking a song tile).
     // The HUD still owns no rules; the orchestrator decides what a click means.
     this.handlers = handlers;
-    this.cards = [];
+    // The bar is the loadout, not the songbook: ten slots, songs read from here.
+    this.loadout = loadout;
+    this.slotEls = [];
+    this.loadoutVersion = -1;
     this.plates = [];
     this.toastCount = 0;
 
@@ -107,7 +104,7 @@ export class HUD {
           <span class="twist-count">0 / 5</span>
         </div>
 
-        <div class="songs"></div>
+        <div class="songbar"></div>
       </div>
       <div class="toasts"></div>
       <div class="nameplates"></div>
@@ -138,14 +135,14 @@ export class HUD {
     this.lastPhase = '';
     this.twistPips = [...root.querySelectorAll('.twist-pips i')];
     this.twistCount = root.querySelector('.twist-count');
-    this.songsEl = root.querySelector('.songs');
+    this.songsEl = root.querySelector('.songbar');
     this.toastsEl = root.querySelector('.toasts');
     this.nameplatesEl = root.querySelector('.nameplates');
     this.floatersEl = root.querySelector('.floaters');
     this.floaters = [];
     this.flashEl = root.querySelector('.damage-flash');
 
-    this.buildSongCards();
+    this.buildSongSlots();
     this.bindEvents();
 
     this.compass = new Compass(root.querySelector('.compass'), world);
@@ -159,36 +156,46 @@ export class HUD {
     this.lastPfSpeed = '';
   }
 
-  buildSongCards() {
-    for (const def of SONGS) {
+  /**
+   * The bar: one small tile per loadout slot. Ten of them, keyed 1–9 and 0 —
+   * the name and numbers live in the hover tooltip, so the row stays narrow.
+   * Rebuilt only when the loadout changes, never per frame.
+   */
+  buildSongSlots() {
+    this.songsEl.innerHTML = '';
+    this.slotEls = this.loadout.snapshot().map((slot) => {
       const el = document.createElement('div');
-      el.className = 'song';
-      el.dataset.song = def.id;
+      el.className = 'song-btn';
       el.setAttribute('role', 'button');
-      el.title = `${def.name} — click to sing, click again while singing to cancel`;
-      el.addEventListener('click', () => this.handlers.onSong?.(def));
+
+      if (!slot.def) {
+        el.classList.add('is-empty');
+        el.innerHTML = `<span class="sbtn-key">${slot.keyLabel}</span><span class="sbtn-empty">·</span>`;
+        el.title = `Slot ${slot.keyLabel} — empty. Press H for the songbook.`;
+        this.songsEl.appendChild(el);
+        return { el, def: null };
+      }
+
+      const def = slot.def;
       el.style.setProperty('--song-color', def.color);
       el.style.setProperty('--song-glow', hexToRgba(def.color, 0.45));
       el.style.setProperty('--song-dim', hexToRgba(def.color, 0.14));
+      el.title = `${def.name} — ${describeSong(def)}`;
       el.innerHTML = `
-        <span class="song-medallion">${sigilSvg(def.role)}</span>
-        <span class="song-body">
-          <span class="song-name">${def.name}</span>
-          <span class="song-state">ready</span>
+        <span class="sbtn-key">${slot.keyLabel}</span>
+        <span class="sbtn-icon">${sigilSvg(def.role)}</span>
+        <span class="sbtn-fill"></span>
+        <span class="sbtn-tip">
+          <b>${def.name}</b>
+          <span>${ROLE_WORDS[def.role] ?? def.role} · ${describeSong(def)}</span>
+          <em>${def.hint}</em>
         </span>
-        <span class="song-key">${def.keyLabel}</span>
-        <span class="song-track"><i class="song-fill"></i></span>
       `;
+      el.addEventListener('click', () => this.handlers.onSong?.(def));
       this.songsEl.appendChild(el);
-      this.cards.push({
-        el,
-        def,
-        stateEl: el.querySelector('.song-state'),
-        fill: el.querySelector('.song-fill'),
-        lastState: '',
-        lastLabel: '',
-      });
-    }
+      return { el, def, fill: el.querySelector('.sbtn-fill'), lastState: '', lastFill: '' };
+    });
+    this.loadoutVersion = this.loadout.version;
   }
 
   bindEvents() {
@@ -367,30 +374,26 @@ export class HUD {
       this.lastCastTime = '';
     }
 
-    // Song cards
-    for (let i = 0; i < this.cards.length; i++) {
-      const card = this.cards[i];
-      const info = snapshot.songs[i];
+    // Song bar — one tile per slot. The twist meter above is still the ceiling
+    // on how many of these can actually be in the air at once.
+    if (this.loadoutVersion !== this.loadout.version) this.buildSongSlots();
+    for (const slot of this.slotEls) {
+      if (!slot.def) continue;
+      const info = snapshot.songs[slot.def.id];
       if (!info) continue;
 
       const state = info.state;
-      if (card.lastState !== state) {
-        card.lastState = state;
-        card.el.classList.toggle('is-active', state === 'active');
-        card.el.classList.toggle('is-casting', state === 'casting');
+      if (slot.lastState !== state) {
+        slot.lastState = state;
+        slot.el.classList.toggle('is-active', state === 'active');
+        slot.el.classList.toggle('is-casting', state === 'casting');
       }
 
-      let label;
-      if (state === 'casting') label = 'singing…';
-      else if (state === 'active') {
-        label = `${ROLE_WORDS[card.def.role] ?? 'playing'} · ${Math.ceil(info.remaining)}s`;
-      } else label = 'ready';
-      if (label !== card.lastLabel) {
-        card.lastLabel = label;
-        card.stateEl.textContent = label;
+      const fill = (state === 'active' ? info.progress : 0).toFixed(3);
+      if (fill !== slot.lastFill) {
+        slot.lastFill = fill;
+        slot.fill.style.transform = `scaleX(${fill})`;
       }
-
-      card.fill.style.transform = `scaleX(${state === 'active' ? info.progress.toFixed(3) : 0})`;
     }
 
     // Flash decay

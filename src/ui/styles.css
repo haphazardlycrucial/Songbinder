@@ -527,7 +527,7 @@ body {
   color: #e07a66;
 }
 
-/* Bottom cluster: cast bar, twist meter, song cards */
+/* Bottom cluster: cast bar, twist meter, song bar */
 .hud-bottom {
   position: absolute;
   left: 50%;
@@ -647,174 +647,128 @@ body {
   font-size: 10px;
 }
 
-/* Song cards */
-.songs {
+/* Song bar — ten compact tiles; the name lives in the hover tooltip. */
+.songbar {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
+  gap: 5px;
   max-width: calc(100vw - 24px);
 }
 
-.song {
+.song-btn {
   --song-color: #8ad9a6;
   --song-glow: rgba(138, 217, 166, 0.45);
   --song-dim: rgba(138, 217, 166, 0.14);
   position: relative;
+  width: 46px;
+  height: 46px;
   display: grid;
-  grid-template-columns: 34px 1fr auto;
-  align-items: center;
-  column-gap: 8px;
-  width: clamp(150px, calc((100vw - 76px) / 5), 232px);
-  height: 70px;
-  padding: 9px 12px 11px;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.05), transparent 46%),
-    linear-gradient(160deg, rgba(32, 38, 30, 0.92), rgba(10, 14, 10, 0.94));
-  border: 1px solid var(--gold-dim);
-  border-radius: 2px;
-  overflow: hidden;
-  opacity: 0.66;
-  box-shadow: inset 0 0 26px -18px #000;
-  transition: opacity 0.18s, border-color 0.18s, transform 0.18s, box-shadow 0.2s;
-  /* Cards are buttons: the HUD is click-through except for these. */
+  place-items: center;
+  padding: 0;
+  background: linear-gradient(160deg, rgba(30, 36, 28, 0.94), rgba(9, 13, 9, 0.96));
+  border: 1px solid rgba(200, 167, 94, 0.28);
+  border-radius: 3px;
+  color: var(--song-color);
+  opacity: 0.62;
+  box-shadow: inset 0 0 22px -14px #000;
+  /* Tiles are buttons: the HUD is click-through except for these. */
   pointer-events: auto;
   cursor: pointer;
+  transition: opacity 0.15s, border-color 0.15s, transform 0.15s, box-shadow 0.2s;
 }
 
-.song:hover {
+.song-btn:hover {
   opacity: 1;
   border-color: rgba(200, 167, 94, 0.62);
 }
 
-.song:hover::before {
-  opacity: 0.85;
-}
-
-.song:active {
+.song-btn:active {
   transform: translateY(1px);
 }
 
-.song::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  background: var(--song-color);
-  opacity: 0.45;
-  transition: opacity 0.2s, box-shadow 0.2s;
+.song-btn.is-empty {
+  opacity: 0.24;
+  border-style: dashed;
+  cursor: default;
 }
 
-.song::after {
-  content: '';
-  position: absolute;
-  inset: 3px 3px 5px;
-  border: 1px solid rgba(200, 167, 94, 0.1);
-  border-radius: 1px;
-  pointer-events: none;
+.song-btn.is-empty:hover {
+  opacity: 0.36;
 }
 
-.song-medallion {
-  width: 34px;
-  height: 34px;
+.sbtn-key {
+  position: absolute;
+  top: 1px;
+  left: 4px;
+  font-family: var(--sans);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  color: var(--ink-dim);
+}
+
+.sbtn-icon {
+  width: 30px;
+  height: 30px;
   display: grid;
   place-items: center;
-  color: var(--song-color);
   border: 1px solid var(--song-glow);
   border-radius: 50%;
   background: radial-gradient(circle at 50% 35%, var(--song-dim), rgba(0, 0, 0, 0.4) 72%);
   transition: box-shadow 0.2s;
 }
 
-.song-medallion svg {
+.sbtn-icon svg {
   width: 17px;
   height: 17px;
-  opacity: 0.75;
+  opacity: 0.8;
 }
 
-.song-body {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.song-name {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  font-size: 12.5px;
-  line-height: 1.13;
-  color: var(--ink);
-  white-space: normal;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.song-state {
-  font-family: var(--sans);
-  font-size: 9px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--gold);
-  opacity: 0.78;
-}
-
-.song-key {
-  align-self: start;
-  width: 22px;
-  height: 22px;
-  display: grid;
-  place-items: center;
-  font-family: var(--sans);
-  font-size: 11px;
+.sbtn-empty {
+  font-size: 13px;
   color: var(--ink-dim);
-  border: 1px solid rgba(200, 167, 94, 0.35);
-  border-radius: 2px;
-  background: rgba(0, 0, 0, 0.35);
+  opacity: 0.6;
 }
 
-.song.is-active {
+.sbtn-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  transform-origin: left;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, var(--song-color), rgba(255, 255, 255, 0.9));
+  box-shadow: 0 0 8px var(--song-glow);
+}
+
+.song-btn.is-active {
   opacity: 1;
   border-color: var(--song-glow);
-  box-shadow: inset 0 0 30px -14px var(--song-color), 0 6px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: inset 0 0 20px -10px var(--song-color), 0 4px 14px rgba(0, 0, 0, 0.45);
 }
 
-.song.is-active::before {
+.song-btn.is-active .sbtn-icon {
+  box-shadow: 0 0 14px -3px var(--song-glow);
+}
+
+.song-btn.is-active .sbtn-icon svg,
+.song-btn.is-casting .sbtn-icon svg {
   opacity: 1;
-  box-shadow: 0 0 14px var(--song-color);
 }
 
-.song.is-active .song-medallion {
+.song-btn.is-active .sbtn-key,
+.song-btn.is-casting .sbtn-key {
+  color: var(--ink);
+}
+
+.song-btn.is-casting {
+  opacity: 1;
+  border-color: var(--song-color);
   box-shadow: 0 0 16px -3px var(--song-glow);
 }
 
-.song.is-active .song-state {
-  color: var(--song-color);
-  opacity: 1;
-}
-
-.song.is-active .song-medallion svg,
-.song.is-casting .song-medallion svg {
-  opacity: 1;
-}
-
-.song.is-active .song-key,
-.song.is-casting .song-key {
-  color: var(--ink);
-  border-color: var(--song-glow);
-}
-
-.song.is-casting {
-  opacity: 1;
-  border-color: var(--song-color);
-  transform: translateY(-4px);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55), inset 0 0 34px -14px var(--song-color);
-}
-
-.song.is-casting .song-medallion {
+.song-btn.is-casting .sbtn-icon {
   animation: medallion-pulse 1s ease-in-out infinite;
 }
 
@@ -828,22 +782,94 @@ body {
   }
 }
 
-.song-track {
+/* Hover tooltip: the tile is the whole display, so the name lives here. */
+.sbtn-tip {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 3px;
-  background: rgba(0, 0, 0, 0.5);
+  left: 50%;
+  bottom: calc(100% + 9px);
+  width: 226px;
+  padding: 9px 11px 10px;
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  background: linear-gradient(180deg, rgba(26, 31, 24, 0.98), rgba(9, 12, 8, 0.98));
+  border: 1px solid rgba(200, 167, 94, 0.45);
+  border-radius: 2px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, 5px);
+  pointer-events: none;
+  transition: opacity 0.12s ease, transform 0.12s ease;
+  z-index: 6;
 }
 
-.song-fill {
-  display: block;
-  height: 100%;
-  transform-origin: left;
-  transform: scaleX(0);
-  background: linear-gradient(90deg, var(--song-color), rgba(255, 255, 255, 0.9));
-  box-shadow: 0 0 10px var(--song-glow);
+.sbtn-tip::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  margin-left: -5px;
+  border: 5px solid transparent;
+  border-top-color: rgba(200, 167, 94, 0.45);
+}
+
+.song-btn:hover .sbtn-tip {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+
+.song-btn:first-child .sbtn-tip {
+  left: 0;
+  transform: translate(0, 5px);
+}
+
+.song-btn:first-child:hover .sbtn-tip {
+  transform: translate(0, 0);
+}
+
+.song-btn:first-child .sbtn-tip::after {
+  left: 22px;
+}
+
+.song-btn:last-child .sbtn-tip {
+  left: auto;
+  right: 0;
+  transform: translate(0, 5px);
+}
+
+.song-btn:last-child:hover .sbtn-tip {
+  transform: translate(0, 0);
+}
+
+.song-btn:last-child .sbtn-tip::after {
+  left: auto;
+  right: 17px;
+}
+
+.sbtn-tip b {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 13.5px;
+  letter-spacing: 0.03em;
+  color: var(--ink);
+}
+
+.sbtn-tip span {
+  font-family: var(--sans);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gold);
+  opacity: 0.85;
+}
+
+.sbtn-tip em {
+  font-style: normal;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-dim);
 }
 
 /* Toasts */

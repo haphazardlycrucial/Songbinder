@@ -17,12 +17,13 @@ import { EnemyManager } from '../entities/EnemyManager.js';
 import { SongSystem } from '../systems/SongSystem.js';
 import { DayCycle } from '../systems/DayCycle.js';
 import { Combat } from '../systems/Damage.js';
-import { SONG_BY_KEY } from '../systems/SongData.js';
+import { Loadout } from '../systems/Loadout.js';
 import { CameraRig } from '../camera/CameraRig.js';
 import { Targeting } from '../systems/Targeting.js';
 import { HUD } from '../ui/HUD.js';
 import { Overlay } from '../ui/Overlay.js';
 import { CharacterSheet } from '../ui/CharacterSheet.js';
+import { Songbook } from '../ui/Songbook.js';
 import { AudioSystem } from '../audio/AudioSystem.js';
 
 export class Game {
@@ -52,11 +53,18 @@ export class Game {
     this.targeting = new Targeting(this.renderer.camera, this.world, this.enemies, this.input);
     this.songs = new SongSystem(this.bus, this.player, this.enemies, this.targeting);
 
-    // Clicking a song card is the same input as pressing its key, so it goes
-    // through the same press() path — including cancelling the cast you are in.
-    this.hud = new HUD(container, this.bus, this.world, {
-      onSong: (def) => this.songs.press(def),
-    });
+    // The bar is a belt of ten slots, not the five songs the twist can hold.
+    this.loadout = new Loadout();
+
+    // Clicking a song tile is the same input as pressing its slot key, so it
+    // goes through the same press() path — including cancelling the cast.
+    this.hud = new HUD(
+      container,
+      this.bus,
+      this.world,
+      { onSong: (def) => this.songs.press(def) },
+      this.loadout
+    );
     this.hud.attachEnemies(this.enemies.enemies);
 
     // Lamp feedback. Both the carried lamp and the camp's placed lanterns go
@@ -80,7 +88,9 @@ export class Game {
     this.effects = new SongEffects(this.renderer.scene, this.bus);
     this.overlay = new Overlay(container, this);
     this.character = new CharacterSheet(container, this);
+    this.songbook = new Songbook(container, this);
     this.sheetReturn = 'game';
+    this.bookReturn = 'game';
 
     this.bus.on('song:fizzle', () => this.hud.toast('The note cracks. The song fizzles.', 'muted'));
 
@@ -135,9 +145,28 @@ export class Game {
     this.audio.setCasting(null);
   }
 
-  showHelp() {
+  /** The songbook pauses the vale, the same way the character sheet does. */
+  showSongbook() {
+    if (this.songbook.isOpen) return;
+    this.bookReturn = this.overlay.current;
+    this.input.autorun = false;
     this.paused = true;
-    this.overlay.show('help');
+    this.overlay.hide();
+    this.songbook.show();
+    this.audio.setCasting(null);
+  }
+
+  closeSongbook() {
+    if (!this.songbook.isOpen) return;
+    this.songbook.hide();
+    if (this.bookReturn === 'boot' || this.bookReturn === 'pause') {
+      this.overlay.show(this.bookReturn);
+      this.paused = true;
+      return;
+    }
+    this.overlay.hide();
+    this.paused = false;
+    this.last = performance.now();
     this.audio.setCasting(null);
   }
 
@@ -168,8 +197,7 @@ export class Game {
 
 
   togglePause() {
-    if (this.overlay.current === 'help') this.overlay.back();
-    else if (this.overlay.current === 'pause') this.resume();
+    if (this.overlay.current === 'pause') this.resume();
     else this.pause();
   }
 
@@ -218,6 +246,13 @@ export class Game {
   handleInterfaceKeys() {
     const input = this.input;
 
+    // The songbook is its own overlay: H, Escape or Back close it, and nothing
+    // else reaches the vale while it is open.
+    if (this.songbook.isOpen) {
+      if (input.pressed('KeyH') || input.pressed('Escape')) this.closeSongbook();
+      return;
+    }
+
     // The sheet is its own overlay: while it is open, C and Escape close it
     // and nothing else reaches the vale.
     if (this.character.isOpen) {
@@ -245,8 +280,7 @@ export class Game {
     }
 
     if (input.pressed('KeyH')) {
-      if (this.overlay.current === 'help') this.overlay.back();
-      else if (!this.overlay.current || this.overlay.current === 'pause') this.showHelp();
+      if (!this.overlay.current || this.overlay.current === 'pause') this.showSongbook();
       return;
     }
 
@@ -256,8 +290,7 @@ export class Game {
     }
 
     if (input.pressed('Escape')) {
-      if (this.overlay.current === 'help') this.overlay.back();
-      else if (this.overlay.current === 'pause') this.resume();
+      if (this.overlay.current === 'pause') this.resume();
     }
   }
 
@@ -324,7 +357,8 @@ export class Game {
       dt,
       this.player,
       cast ? { id: cast.def.id, progress: Math.min(1, cast.elapsed / cast.resolved.castTime) } : null,
-      this.targeting.target
+      this.targeting.target,
+      this.enemies.enemies
     );
   }
 
@@ -353,8 +387,11 @@ export class Game {
 
   handleGameplayKeys() {
     const shift = this.input.anyDown('ShiftLeft', 'ShiftRight');
-    for (const [code, def] of SONG_BY_KEY) {
-      if (this.input.pressed(code)) this.songs.press(def, { cancel: shift });
+    // Keys live on the slots, so this reads the belt rather than the songbook.
+    for (let i = 0; i < this.loadout.size; i++) {
+      if (!this.input.pressed(this.loadout.keyFor(i))) continue;
+      const def = this.loadout.songAt(i);
+      if (def) this.songs.press(def, { cancel: shift });
     }
     if (this.input.pressed('KeyX')) this.songs.stopAll('manual');
     if (this.input.pressed('KeyL')) {

@@ -118,6 +118,9 @@ export const CONFIG = {
     left: ['KeyA', 'Numpad4'],
     right: ['KeyD', 'Numpad6'],
     jump: ['Space'],
+    // Song-bar slots. Keys belong to the slot, not the song, so rearranging the
+    // bar never moves a key out from under your fingers. Ten slots: 1–9 and 0.
+    songSlots: ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'],
   },
 
   player: {
@@ -205,6 +208,34 @@ export const CONFIG = {
       turnRate: 6,
       radius: 0.6,
       scale: 1,
+    },
+    // The training scarecrow. It never moves, never fights back and never
+    // dies, so a song can be measured against it without a mob wandering out
+    // of range or a stray crit ending the test. `static` is read by Enemy.
+    dummy: {
+      name: 'Strawscare',
+      con: '#c9bda2',
+      level: 'harmless',
+      vitalityMax: 9999,
+      armor: 0,
+      warding: 0,
+      power: 0,
+      critChance: 0,
+      poise: 99,
+      respawn: 2,
+      speed: 0,
+      aggroRadius: 0,
+      attackRange: 0,
+      attackCooldown: 1,
+      windup: 1,
+      damage: 0,
+      leash: 0,
+      wanderRadius: 0,
+      wanderSpeed: 0,
+      turnRate: 0,
+      radius: 0.6,
+      scale: 1,
+      static: true,
     },
     brute: {
       name: 'Stonehide Brute',

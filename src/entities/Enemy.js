@@ -200,7 +200,8 @@ export class Enemy {
   /* ---- Damage --------------------------------------------------------- */
   applyDamage(amount, meta = {}) {
     if (this.dead) return false;
-    this.vitality = Math.max(0, this.vitality - amount);
+    // A static target (the training scarecrow) cannot be brought down.
+    this.vitality = Math.max(this.def.static ? 1 : 0, this.vitality - amount);
     if (!this.aggroed) this.provoke();
     if (this.vitality <= 0) this.die(meta);
     return true;
@@ -277,13 +278,17 @@ export class Enemy {
     if (this.respawnTimer <= 0) this.reset();
   }
 
+  /** Returns true only if this call actually turned the mob hostile. */
   provoke() {
-    if (this.aggroed) return;
+    // A scarecrow never takes a side; leaving it calm is what keeps pacify
+    // songs working on it, since a pacified mob refuses to be calmed again.
+    if (this.def.static || this.aggroed) return false;
     this.aggroed = true;
     this.state = 'chase';
     this.pacified = false;
     this.pacifyUntil = -1;
     this.bus.emit('enemy:aggro', this);
+    return true;
   }
 
   /* ---- Behaviour ------------------------------------------------------ */
@@ -302,6 +307,12 @@ export class Enemy {
     if (this.cooldown > 0) this.cooldown -= step;
     if (this.slowed && this.time >= this.slowUntil) this.slowed = false;
     if (this.pacified && this.time >= this.pacifyUntil) this.pacified = false;
+
+    // A static target only needs its timers and its ring kept current.
+    if (this.def.static) {
+      this.syncTransform(step);
+      return;
+    }
 
     const dx = player.position.x - this.position.x;
     const dz = player.position.z - this.position.z;

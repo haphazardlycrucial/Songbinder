@@ -9,8 +9,6 @@ import { CONFIG } from '../core/Config.js';
 export const SONGS = [
   {
     id: 'quickstep',
-    key: 'Digit1',
-    keyLabel: '1',
     name: 'Quickstep of the Vale',
     role: 'speed',
     color: '#8ad9a6',
@@ -23,8 +21,6 @@ export const SONGS = [
   },
   {
     id: 'languor',
-    key: 'Digit2',
-    keyLabel: '2',
     name: 'Languor of the Deep',
     role: 'slow',
     color: '#82b8ea',
@@ -37,8 +33,6 @@ export const SONGS = [
   },
   {
     id: 'stillheart',
-    key: 'Digit3',
-    keyLabel: '3',
     name: 'Stillheart Lullaby',
     role: 'pacify',
     color: '#c7a6e8',
@@ -51,8 +45,6 @@ export const SONGS = [
   },
   {
     id: 'threnody',
-    key: 'Digit4',
-    keyLabel: '4',
     name: 'Threnody of Thorns',
     role: 'damage',
     color: '#dd9078',
@@ -67,8 +59,6 @@ export const SONGS = [
   },
   {
     id: 'silverbough',
-    key: 'Digit5',
-    keyLabel: '5',
     name: 'Song of the Silver Bow',
     role: 'ranged',
     color: '#a9c9e8',
@@ -83,10 +73,8 @@ export const SONGS = [
   },
 ];
 
-// Only the number row binds songs. The numpad belongs to movement, so the
-// song gems deliberately have no numpad aliases.
-export const SONG_BY_KEY = new Map(SONGS.map((song) => [song.key, song]));
-
+// Keys belong to bar slots, not songs: systems/Loadout.js binds 1–9 and 0 to
+// slots, so the numpad stays a pure movement pad and the bar can be rearranged.
 export const SONG_BY_ID = new Map(SONGS.map((s) => [s.id, s]));
 
 /** Fold bard stats into a song, producing the numbers this cast actually uses. */

@@ -1,0 +1,431 @@
+/* The Songbook — the ledger: songs, the entry, and the ten-slot bar. */
+
+.book {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at center, rgba(8, 12, 9, 0.62), rgba(4, 6, 4, 0.92));
+  backdrop-filter: blur(2px);
+}
+
+.book.is-hidden {
+  display: none;
+}
+
+.book-panel {
+  width: min(940px, 94vw);
+  max-height: 92vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 26px 32px 26px;
+  background: linear-gradient(170deg, rgba(24, 29, 22, 0.98), rgba(11, 14, 10, 0.99));
+  border: 1px solid rgba(200, 167, 94, 0.35);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.65), inset 0 0 60px rgba(0, 0, 0, 0.4);
+  border-radius: 3px;
+}
+
+.book-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.book h1 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 32px;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  color: var(--ink);
+}
+
+.book-sub {
+  margin: 5px 0 0;
+  font-family: var(--sans);
+  font-size: 10px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--gold);
+  opacity: 0.8;
+}
+
+.book-known-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 92px;
+}
+
+.book-known-wrap b {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 32px;
+  line-height: 1;
+  color: var(--gold);
+}
+
+.book-known-wrap span {
+  font-family: var(--sans);
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+
+.book-hint {
+  margin: 0;
+  padding: 7px 11px;
+  font-size: 12px;
+  color: var(--gold);
+  background: rgba(200, 167, 94, 0.07);
+  border-left: 2px solid rgba(200, 167, 94, 0.55);
+}
+
+.book-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 26px;
+  min-height: 260px;
+}
+
+.book-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.book h2 {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-family: var(--sans);
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.book h2 span {
+  letter-spacing: 0.1em;
+  text-transform: none;
+  font-size: 10px;
+  color: var(--ink-dim);
+}
+
+.book-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.book-song {
+  --song-color: #8ad9a6;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 22px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  text-align: left;
+  background: linear-gradient(160deg, rgba(30, 36, 28, 0.7), rgba(10, 14, 10, 0.8));
+  border: 1px solid rgba(200, 167, 94, 0.16);
+  border-radius: 2px;
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.book-song:hover {
+  border-color: rgba(200, 167, 94, 0.45);
+}
+
+.book-song.is-selected {
+  border-color: var(--song-color);
+  background: linear-gradient(160deg, rgba(40, 48, 38, 0.9), rgba(12, 16, 12, 0.92));
+}
+
+.book-song.is-armed {
+  border-color: var(--song-color);
+  box-shadow: 0 0 16px -6px var(--song-color);
+}
+
+.book-song.is-equipped .bs-slot {
+  color: var(--ink);
+  border-color: rgba(200, 167, 94, 0.55);
+}
+
+.bs-sigil {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--song-color);
+  border: 1px solid rgba(200, 167, 94, 0.22);
+  background: radial-gradient(circle at 50% 35%, rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.45) 72%);
+}
+
+.bs-sigil svg {
+  width: 15px;
+  height: 15px;
+  opacity: 0.85;
+}
+
+.bs-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.bs-name {
+  font-size: 13px;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bs-meta {
+  font-family: var(--sans);
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold);
+  opacity: 0.7;
+}
+
+.bs-slot {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  font-family: var(--sans);
+  font-size: 10px;
+  color: var(--ink-dim);
+  border: 1px solid rgba(200, 167, 94, 0.2);
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.3);
+}
+
+/* Entry pane */
+.book-entry {
+  border-left: 1px solid rgba(200, 167, 94, 0.18);
+  padding-left: 24px;
+}
+
+.book-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bd-head {
+  --song-color: #8ad9a6;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.bd-sigil {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--song-color);
+  border: 1px solid var(--song-color);
+  background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.06), rgba(0, 0, 0, 0.45) 72%);
+}
+
+.bd-sigil svg {
+  width: 21px;
+  height: 21px;
+}
+
+.bd-head h3 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 20px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+
+.bd-head p {
+  margin: 2px 0 0;
+  font-family: var(--sans);
+  font-size: 9px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.bd-hint {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-dim);
+}
+
+.bd-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 18px;
+  margin: 0;
+  padding: 12px 0 0;
+  border-top: 1px solid rgba(200, 167, 94, 0.14);
+}
+
+.bd-stats div {
+  min-width: 0;
+}
+
+.bd-stats dt {
+  font-family: var(--sans);
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--gold);
+  opacity: 0.75;
+}
+
+.bd-stats dd {
+  margin: 3px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.bd-place {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--ink-dim);
+}
+
+.bd-place b {
+  color: var(--gold);
+  font-weight: 400;
+}
+
+.bd-empty {
+  font-size: 12.5px;
+  color: var(--ink-dim);
+}
+
+/* The bar itself */
+.book-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(200, 167, 94, 0.2);
+}
+
+.book-slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.book-slot {
+  --song-color: #8ad9a6;
+  width: 78px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 7px 4px 8px;
+  background: linear-gradient(160deg, rgba(30, 36, 28, 0.85), rgba(10, 14, 10, 0.9));
+  border: 1px solid rgba(200, 167, 94, 0.24);
+  border-radius: 2px;
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.book-slot:hover {
+  border-color: rgba(200, 167, 94, 0.55);
+}
+
+.book-slot.is-armed {
+  border-color: var(--song-color);
+  box-shadow: 0 0 18px -6px var(--song-color);
+}
+
+.book-slot.is-empty {
+  border-style: dashed;
+  opacity: 0.55;
+}
+
+.bsl-key {
+  font-family: var(--sans);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: var(--gold);
+}
+
+.bsl-icon {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--song-color);
+  border: 1px solid rgba(200, 167, 94, 0.25);
+  font-size: 14px;
+}
+
+.book-slot.is-empty .bsl-icon {
+  color: var(--ink-dim);
+}
+
+.bsl-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.bsl-name {
+  width: 100%;
+  font-size: 9.5px;
+  line-height: 1.2;
+  text-align: center;
+  color: var(--ink-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.book-slot:not(.is-empty) .bsl-name {
+  color: var(--ink);
+}
+
+.book-aside {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink-dim);
+}
+
+.book-aside b {
+  font-weight: 400;
+  color: var(--gold);
+}
+
+.book-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}

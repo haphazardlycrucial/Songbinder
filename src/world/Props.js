@@ -181,8 +181,12 @@ export function buildProps(data, terrain, collision, lighting) {
   const bunk = camp.bunkhouse;
   const edge = data.radius - 4;
 
+  const range = data.training;
+
   const plantable = (x, z, minPath = 4.5, minCave = 10, minSpawn = 13, minCamp = 4) => {
     if (Math.hypot(x, z) > edge) return false;
+    // The measuring ring stays open ground: nothing to shoot through.
+    if (range && Math.hypot(x - range.x, z - range.z) < range.radius) return false;
     if (Math.hypot(x - cave.x, z - cave.z) < cave.radius + minCave) return false;
     if (Math.hypot(x - spawn.x, z - spawn.z) < minSpawn) return false;
     if (Math.hypot(x - camp.x, z - camp.z) < camp.radius + minCamp) return false;

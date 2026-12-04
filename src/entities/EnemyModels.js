@@ -278,10 +278,94 @@ function createBrute() {
   return { group: root, setAnim, height: 2.9 };
 }
 
+/* ------------------------------------------------------------------ */
+/* Strawscare — a training dummy: post, crossbar, straw and a sack head */
+/* ------------------------------------------------------------------ */
+function createDummy() {
+  const root = new THREE.Group();
+  root.name = 'dummy';
+
+  const wood = mat('#6b5540');
+  const woodDark = mat('#4e3f2c');
+  const straw = mat('#c9a558');
+  const strawDark = mat('#a8863d');
+  const burlap = mat('#b6a37c');
+  const cloth = mat('#6d7a52');
+  const twine = mat('#8a7a5a');
+
+  // Post, foot and crossbar: the frame a scarecrow is built on.
+  root.add(part(cyl(0.085, 0.12, 2.05, 6), wood, { y: 1.02 }));
+  root.add(part(box(0.66, 0.1, 0.66), woodDark, { y: 0.05 }));
+  root.add(part(box(1.86, 0.11, 0.11), wood, { y: 1.62, rz: 0.02 }));
+
+  const body = joint(root, { y: 1.16 });
+  // A shirt tied off at the waist, straw spilling from the hem.
+  body.add(part(box(0.74, 0.72, 0.4), cloth, { y: 0.06, rx: 0.04 }));
+  body.add(part(box(0.8, 0.1, 0.46), twine, { y: -0.3 }));
+  for (let i = 0; i < 5; i++) {
+    const a = -0.9 + i * 0.45;
+    body.add(
+      part(cyl(0.02, 0.05, 0.36, 4), straw, {
+        x: Math.sin(a) * 0.22,
+        y: -0.44,
+        z: Math.cos(a) * 0.14,
+        rx: 0.5,
+        rz: a * 0.5,
+      })
+    );
+  }
+  body.add(part(ball(0.16, 0), straw, { y: 0.4, sx: 1.3, sy: 0.7 }));
+
+  const head = joint(root, { y: 1.86 });
+  head.add(part(ball(0.23, 0), burlap, { sy: 1.15 }));
+  // Stitched eyes and a crooked mouth.
+  head.add(part(box(0.1, 0.035, 0.02), woodDark, { x: -0.09, y: 0.04, z: 0.21, rz: 0.5 }));
+  head.add(part(box(0.1, 0.035, 0.02), woodDark, { x: 0.09, y: 0.04, z: 0.21, rz: -0.5 }));
+  head.add(part(box(0.16, 0.03, 0.02), woodDark, { y: -0.1, z: 0.21, rz: 0.08 }));
+  // A floppy straw hat, so it reads as a scarecrow at a glance.
+  head.add(part(cyl(0.34, 0.34, 0.03, 8), strawDark, { y: 0.2 }));
+  head.add(part(new THREE.ConeGeometry(0.23, 0.34, 7), strawDark, { y: 0.34, z: -0.04, rz: 0.12 }));
+
+  // Straw arms roped to the crossbar, hanging like empty sleeves.
+  const arms = [];
+  for (const side of [-1, 1]) {
+    const shoulder = joint(root, { x: side * 0.86, y: 1.6 });
+    shoulder.add(part(cyl(0.1, 0.06, 0.62, 5), cloth, { y: -0.32, rz: side * 0.08 }));
+    shoulder.add(part(ball(0.11, 0), twine, { y: -0.4 }));
+    for (let i = 0; i < 4; i++) {
+      shoulder.add(
+        part(cyl(0.012, 0.03, 0.26, 4), straw, {
+          x: (i - 1.5) * 0.05,
+          y: -0.72,
+          rz: (i - 1.5) * 0.12,
+          rx: 0.1,
+        })
+      );
+    }
+    arms.push({ shoulder, side });
+  }
+
+  // It stands in the wind: a sway, not a gait.
+  let t = 0;
+  function setAnim(dt) {
+    t += dt;
+    const sway = Math.sin(t * 0.85) * 0.03 + Math.sin(t * 2.3) * 0.008;
+    body.rotation.z = sway;
+    head.rotation.z = -sway * 0.7;
+    head.rotation.y = Math.sin(t * 0.47) * 0.14;
+    for (const arm of arms) {
+      arm.shoulder.rotation.z = arm.side * (0.06 + Math.sin(t * 0.9) * 0.02);
+    }
+  }
+
+  return { group: root, setAnim, height: 2.15 };
+}
+
 const BUILDERS = {
   grubber: createGrubber,
   skitterling: createSkitterling,
   brute: createBrute,
+  dummy: createDummy,
 };
 
 export function createEnemyModel(type) {

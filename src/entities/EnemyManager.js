@@ -34,10 +34,7 @@ export class EnemyManager {
       if (resolved.enemySpeedMult < 1) {
         enemy.applySlow(resolved.duration, resolved.enemySpeedMult);
         touched = true;
-        if (def.provokes && !enemy.aggroed) {
-          enemy.provoke();
-          summary.provoked.push(enemy);
-        }
+        if (def.provokes && enemy.provoke()) summary.provoked.push(enemy);
       }
       if (resolved.pacify) {
         const calmed = enemy.applyPacify(resolved.duration, resolved.pacify);
