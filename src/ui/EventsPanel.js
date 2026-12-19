@@ -119,6 +119,15 @@ export class EventsPanel {
       this.query = this.searchEl.value;
       this.renderList();
     });
+    // Typing into the box keeps the keyboard out of the vale's controls, so
+    // Escape has to be handled here or it would never reach the panel rule.
+    this.searchEl.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.searchEl.blur();
+      this.game.closeEvents();
+    });
   }
 
   show() {
