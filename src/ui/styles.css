@@ -416,7 +416,7 @@ body {
 
 /* Player frame: who she is, how she is, what she is doing */
 .player-frame {
-  width: 236px;
+  width: 250px;
   display: grid;
   grid-template-columns: 46px 1fr;
   align-items: center;
@@ -461,12 +461,11 @@ body {
 }
 
 .pf-name {
+  flex: 0 0 auto;
   font-size: 15px;
   letter-spacing: 0.04em;
   color: var(--ink);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .pf-level {
@@ -482,6 +481,10 @@ body {
 }
 
 .pf-role {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-family: var(--sans);
   font-size: 8.5px;
   letter-spacing: 0.2em;

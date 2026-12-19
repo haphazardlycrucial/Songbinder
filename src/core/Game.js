@@ -79,6 +79,7 @@ export class Game {
       people: buildWorldRoster(this.world.data, {
         villagers: this.world.villagers,
         kingdomPeople: this.world.kingdomPeople,
+        workers: this.workers,
       }),
     });
     this.economy.attachGold(this.gold);

@@ -80,7 +80,7 @@ export class Overlay {
           <button class="btn" data-action="restart">Restart</button>
         </div>
         <p class="footnote">
-          Your level, attributes and song bar are kept in this browser. The vale itself is
+          Your level, attributes, song bar and gold are kept in this browser. The vale itself is
           regenerated from its seed each time. Everything you see is generated in the browser —
           no downloads, no servers.
         </p>

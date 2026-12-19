@@ -534,6 +534,10 @@ export const WORLD_DATA = {
   // centre is the middle of the map and the radius lives in CONFIG.herald.
   herald: { roam: { x: 0, z: 6 } },
   training: TRAINING,
+  // A quiet reserve round the shrine, the spawn and the measuring ring. The
+  // wild camps' wayfarers neither wander into it nor hunt a bard inside it, so
+  // a new player can learn her songs at the scarecrow in peace.
+  peaceGround: { x: -34, z: 78, radius: 50 },
   // The plinth is a step you can stand on; its top is flat and walkable.
   shrine: { x: -30, z: 62, radius: 8, plinthRadius: 1.5, plinthTop: 0.6 },
   camp: CAMP,

@@ -56,7 +56,7 @@ export class Compass {
       node.innerHTML =
         '<i class="cm-arrow"></i><i class="cm-pin"></i><span class="cm-name"></span>';
       this.marks.appendChild(node);
-      return { landmark, node, label: node.querySelector('.cm-name'), lastLabel: '' };
+      return { landmark, node, label: node.querySelector('.cm-name'), lastLabel: '', labelW: 120 };
     });
 
     const line = document.createElement('i');
@@ -127,6 +127,7 @@ export class Compass {
     this.strip.style.transform = `translate3d(${(this.center - (heading + 360) * this.ppd).toFixed(2)}px, 0, 0)`;
 
     const limit = this.center - 4;
+    const items = [];
     for (const mark of this.markers) {
       const bearing = this.bearingTo(mark.landmark, player);
       const delta = deltaDeg(bearing, heading);
@@ -136,15 +137,35 @@ export class Compass {
       mark.node.style.transform = `translate3d(${(this.center + clamp(offset, -limit, limit)).toFixed(2)}px, 0, 0)`;
       mark.node.classList.toggle('is-edge', edge);
       mark.node.classList.toggle('edge-left', delta < 0);
-      // The name belongs to the middle of the strip; at the edges only the pin
-      // and a small arrow remain, so the bar stays quiet.
-      mark.label.style.opacity = clamp(1 - Math.abs(delta) / 34, 0, 1).toFixed(2);
 
       const label = `${mark.landmark.name} · ${Math.round(this.distanceTo(mark.landmark, player))}`;
       if (label !== mark.lastLabel) {
         mark.lastLabel = label;
         mark.label.textContent = label;
+        // Measured once per text change; the strip is laid out even at opacity 0.
+        mark.labelW = mark.label.offsetWidth || 120;
       }
+      items.push({ mark, delta, offset, width: mark.labelW ?? 120 });
+    }
+
+    // The name belongs to the middle of the strip; at the edges only the pin
+    // and a small arrow remain. Several landmarks often share the same view,
+    // so the labels nearest the centre claim their space first and any label
+    // that would overlap one already shown stays hidden, leaving the pins.
+    items.sort((a, b) => Math.abs(a.delta) - Math.abs(b.delta));
+    const shown = [];
+    for (const { mark, delta, offset, width } of items) {
+      let opacity = 0;
+      if (Math.abs(delta) < 34) {
+        const left = offset - width / 2 - 6;
+        const right = offset + width / 2 + 6;
+        if (!shown.some((s) => left < s.right && right > s.left)) {
+          opacity = clamp(1 - Math.abs(delta) / 34, 0, 1);
+          shown.push({ left, right });
+        }
+      }
+      mark.label.style.opacity = opacity.toFixed(2);
+      mark.label.style.visibility = opacity > 0.02 ? 'visible' : 'hidden';
     }
   }
 

@@ -289,8 +289,7 @@ still tell you less.
 **H** opens the songbook: every song the vale knows down the left, the entry on the right, and the
 ten-slot bar along the bottom. Click a slot to arm it and then a song to fill it — or pick the song
 first and then the slot. A song already on the belt moves rather than duplicating, swapping with
-whatever was in the slot. The book pauses the vale, like the character sheet, so nothing has to be
-rearranged mid-pull. There is no save file yet, so the belt lasts the session.
+whatever was in the slot. The book pauses the vale, like the character sheet, so nothing has to be rearranged mid-pull. The belt is saved with the rest of the character, so it survives a reload.
 
 ## Levels and the save
 
@@ -310,9 +309,7 @@ worth exactly what it always was — there is no second progression currency.
 The player frame carries a thin bar under vitality with the progress to the next level, and the
 level itself as a badge beside her name. Kills read `Mossback Grubber falls. +14 xp`.
 
-**The character is saved in the browser.** `systems/Save.js` writes one small object under
-`songbinder.vale.v1`: level, xp, clears, kills, the attribute spread and the ten-slot belt. Nothing
-else — the vale regenerates from its seed. It is written when xp lands, when a point is spent, when
+**The character is saved in the browser.** `systems/Save.js` writes one small object under `songbinder.vale.v1`: level, xp, clears, kills, the attribute spread, the ten-slot belt, the traveller's pool and traits, and Wren's gold. Nothing else about the vale is stored — it regenerates from its seed. It is written when xp lands, when a point is spent, when
 the songbook closes, on pause and on `pagehide`, and it is read once at startup. A save from an
 older version, a corrupt string or a browser that refuses to store anything is ignored rather than
 fatal; a refused write raises one toast and the session carries on unsaved.
@@ -368,6 +365,8 @@ it. To look at them awake, open the console and run `__bard.herald.awaken()` —
 | Shift + key | Release a song that is already playing |
 | X | Release every song |
 | C | Character sheet — attributes, derived stats and tooltips |
+| R | Camp ledger — needs, production, shipments and gold |
+| E | World events — search and browse every event |
 | H | Songbook / help |
 | P or Esc | Pause |
 | M | Mute |
@@ -574,8 +573,7 @@ relative, so it works from itch's nested URL, any static host, or a local server
   navmesh work.
 - No level-ups beyond the xp curve: a level is one attribute point and nothing else yet — no new
   songs, no talents, no gear.
-- The save holds the character only. There is no world save, so reloading starts the same valley at
-  the same time of day with every mob alive.
+- The save holds the character and her gold only. There is no world save, so reloading starts the same valley at the same time of day with every mob alive.
 - The traveller stays dormant. There is no waking trigger, no fight and no trait in play yet; only a
   debug hook opens the fight.
 - Audio needs one click/keypress before the browser will play it.

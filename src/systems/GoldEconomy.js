@@ -22,7 +22,8 @@
  *     left with nothing. Each settlement also trades with the wider vale.
  *
  * Wren has a purse too. Listeners near her pay a gold coin in tips when a song
- * ends.
+ * ends. The roster carries a world-position resolver for each resident, since
+ * kingdom and village folk walk in local coordinates.
  */
 import { CONFIG } from '../core/Config.js';
 import {
@@ -63,13 +64,24 @@ function resolveSetup(patch) {
  * Roster built from the real people in the scene, so every purse belongs to
  * someone visible. Falls back to the plain data roster if lists are absent.
  */
-export function buildWorldRoster(data, { villagers = null, kingdomPeople = null } = {}) {
+export function buildWorldRoster(data, { villagers = null, kingdomPeople = null, workers = null } = {}) {
   if (!kingdomPeople?.list?.length && !villagers?.list?.length) return rosterFromData(data);
   const people = [];
   const kingdomKey = data.kingdom?.key ?? 'kingdom';
+  const kx = data.kingdom?.x ?? 0;
+  const kz = data.kingdom?.z ?? 0;
   if (kingdomPeople?.list?.length) {
     kingdomPeople.list.forEach((p, i) => {
-      people.push({ id: `kingdom:${p.role}:${i}`, settlement: kingdomKey, domain: 'kingdom', role: p.role, ref: p });
+      people.push({
+        id: `kingdom:${p.role}:${i}`,
+        settlement: kingdomKey,
+        domain: 'kingdom',
+        role: p.role,
+        ref: p,
+        // Kingdom people walk in local coordinates; only this resolver knows
+        // where the kingdom actually stands in the vale.
+        where: () => ({ x: kx + p.x, y: p.y, z: kz + p.z }),
+      });
     });
   } else if (data.kingdom) {
     for (const [role, count] of Object.entries(KINGDOM_ROLE_COUNTS)) {
@@ -80,7 +92,17 @@ export function buildWorldRoster(data, { villagers = null, kingdomPeople = null 
     villagers.list.forEach((p, i) => {
       const village = p.village;
       const key = village?.data?.key ?? village?.key;
-      people.push({ id: `village:${key}:${p.role}:${i}`, settlement: key, domain: 'village', role: p.role, ref: p });
+      people.push({
+        id: `village:${key}:${p.role}:${i}`,
+        settlement: key,
+        domain: 'village',
+        role: p.role,
+        ref: p,
+        // Villagers walk in village-local coordinates. Asleep at home means
+        // indoors, behind a wall, so they cannot hear or tip the bard.
+        where: () =>
+          p.hidden ? null : { x: village.x + p.x, y: village.baseY + 0.075, z: village.z + p.z },
+      });
     });
   }
   for (const spawn of data.spawns ?? []) {
@@ -88,7 +110,18 @@ export function buildWorldRoster(data, { villagers = null, kingdomPeople = null 
     people.push({ id: `tribe:${spawn.id}`, settlement: spawn.tribe, domain: 'tribe', role: spawn.role ?? spawn.type });
   }
   (data.camp?.crew ?? ['feller', 'feller', 'miller']).forEach((role, i) => {
-    people.push({ id: `hollowbark:${role}:${i}`, settlement: 'hollowbark', domain: 'camp', role });
+    const worker = workers?.workers?.[i] ?? null;
+    people.push({
+      id: `hollowbark:${role}:${i}`,
+      settlement: 'hollowbark',
+      domain: 'camp',
+      role,
+      ref: worker,
+      // The crew sleeps inside the bunkhouse, where no song can reach it.
+      where: worker
+        ? () => (worker.state === 'home' ? null : { x: worker.position.x, y: worker.position.y, z: worker.position.z })
+        : null,
+    });
   });
   return people;
 }
@@ -213,6 +246,8 @@ export class GoldEconomy {
         role: entry.role ?? stationId,
         station: stationId,
         ref: entry.ref ?? null,
+        // World-position resolver built with the roster (see buildWorldRoster).
+        where: entry.where ?? null,
         gold: cushion,
         cushion,
         startGold: cushion,
@@ -479,18 +514,31 @@ export class GoldEconomy {
     return true;
   }
 
-  /** Listeners near Wren tip a coin each when a song ends. */
+  /** Where a resident is standing in the world right now, or null if indoors. */
+  _where(p) {
+    if (p.where) return p.where();
+    const ref = p.ref;
+    if (!ref) return null;
+    const x = ref.x ?? ref.position?.x;
+    const z = ref.z ?? ref.position?.z;
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+    return { x, y: ref.position?.y ?? ref.y, z };
+  }
+
+  /**
+   * Listeners near Wren tip a coin each when a song ends. Proximity is measured
+   * in world space and on the same floor: local walk coordinates and residents
+   * two storeys away do not count.
+   */
   tipBard(playerPos, radius = 16, maxTakers = 6) {
     let got = 0;
     for (const p of this.people) {
       if (got >= maxTakers) break;
       if (p.station === 'prisoner' || p.station === 'child') continue;
-      const ref = p.ref;
-      if (!ref) continue;
-      const x = ref.x ?? ref.position?.x;
-      const z = ref.z ?? ref.position?.z;
-      if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
-      if (Math.hypot(x - playerPos.x, z - playerPos.z) > radius) continue;
+      const at = this._where(p);
+      if (!at) continue;
+      if (Math.hypot(at.x - playerPos.x, at.z - playerPos.z) > radius) continue;
+      if (Number.isFinite(at.y) && Number.isFinite(playerPos.y) && Math.abs(at.y - playerPos.y) > 3.2) continue;
       if (p.gold < 1) continue;
       p.gold -= 1;
       p.spent += 1;

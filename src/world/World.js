@@ -183,6 +183,12 @@ export class World {
     return this.terrain.insideCave(x, z, margin);
   }
 
+  /** True inside the quiet reserve round the shrine and the measuring ring. */
+  inPeaceGround(x, z) {
+    const s = this.data.peaceGround;
+    return !!s && Math.hypot(x - s.x, z - s.z) <= s.radius;
+  }
+
   /** A point on the cave-mouth axis: positive offsets are outside the hill. */
   doorPoint(offset = 0) {
     const cave = this.data.cave;

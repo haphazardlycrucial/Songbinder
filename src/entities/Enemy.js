@@ -540,6 +540,9 @@ export class Enemy {
     switch (this.state) {
       case 'idle': {
         if (!player.downed && pDist < this.effectiveAggroRadius) {
+          // A wayfarer leaves the bard alone while she stands on the quiet
+          // ground round the shrine and the measuring ring.
+          if (this.roamWorld && this.world.inPeaceGround?.(player.position.x, player.position.z)) break;
           this.provoke();
           break;
         }
@@ -547,7 +550,18 @@ export class Enemy {
         break;
       }
       case 'chase': {
-        // A wayfarer has no leash; the whole vale is its ground.
+        // A wayfarer has no leash; the whole vale is its ground — except the
+        // quiet reserve, where it loses interest and walks off.
+        if (this.roamWorld && this.world.inPeaceGround?.(player.position.x, player.position.z)) {
+          this.state = 'idle';
+          this.aggroed = false;
+          this.attack.active = false;
+          this.attack.phase = 0;
+          this.wanderWait = 0.6;
+          this.pickWorldPoint();
+          this.bus.emit('enemy:leash', this);
+          break;
+        }
         if (!this.roamWorld && this.distanceFromHome > this.def.leash) {
           this.state = 'return';
           this.aggroed = false;
@@ -656,10 +670,26 @@ export class Enemy {
       const x = Math.cos(a) * r;
       const z = Math.sin(a) * r;
       if (this.world.insideCave(x, z, 6)) continue;
+      if (this.world.inPeaceGround?.(x, z)) continue;
+      if (this._legTouchesPeace(x, z)) continue;
       if (this.world.isBlocked(x, z, this.radius)) continue;
       this.wanderTarget = { x, z };
       return;
     }
+  }
+
+  /** True when the straight walk from here to (x, z) would cross the quiet reserve. */
+  _legTouchesPeace(x, z) {
+    const s = this.world.data?.peaceGround;
+    if (!s || !this.world.inPeaceGround || this.world.inPeaceGround(this.position.x, this.position.z)) return false;
+    const dx = x - this.position.x;
+    const dz = z - this.position.z;
+    const len2 = dx * dx + dz * dz;
+    if (len2 < 1e-6) return false;
+    const t = Math.max(0, Math.min(1, ((s.x - this.position.x) * dx + (s.z - this.position.z) * dz) / len2));
+    const cx = this.position.x + dx * t;
+    const cz = this.position.z + dz * t;
+    return Math.hypot(cx - s.x, cz - s.z) < s.radius + 4;
   }
 
   /* ---- The traveller -------------------------------------------------- */
