@@ -131,11 +131,17 @@ export class Progression {
 
   restore(data) {
     if (!data) return false;
-    const level = Math.max(1, Math.min(PG.maxLevel, Math.floor(Number(data.level) || 1)));
+    // Anything that is not a finite number falls back instead of leaking NaN
+    // or Infinity into the level, the XP bar or the counters.
+    const num = (value, fallback = 0) => {
+      const n = Number(value);
+      return Number.isFinite(n) ? n : fallback;
+    };
+    const level = Math.max(1, Math.min(PG.maxLevel, Math.floor(num(data.level, 1))));
     this.level = level;
-    this.xp = Math.max(0, Number(data.xp) || 0);
-    this.clears = Math.max(0, Math.floor(Number(data.clears) || 0));
-    this.kills = Math.max(0, Math.floor(Number(data.kills) || 0));
+    this.xp = Math.max(0, num(data.xp, 0));
+    this.clears = Math.max(0, Math.floor(num(data.clears, 0)));
+    this.kills = Math.max(0, Math.floor(num(data.kills, 0)));
     // A curve change must never leave XP above the next level's cost.
     while (!this.atMaxLevel && this.xp >= this.xpToNext) {
       this.xp -= this.xpToNext;

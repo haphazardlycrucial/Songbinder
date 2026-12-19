@@ -159,10 +159,15 @@ export function pointsSpent(primaries) {
  * its own total in; nothing else may hand out points.
  */
 export function normalizePrimaries(input = {}, budget = FREE_POINTS) {
+  const src = input && typeof input === 'object' ? input : {};
   const out = createPrimaries();
-  let left = Math.max(0, Math.floor(budget));
+  const cap = Math.floor(Number(budget));
+  let left = Number.isFinite(cap) ? Math.max(0, cap) : 0;
   for (const id of PRIMARY_IDS) {
-    const wanted = Math.max(BASE_STAT, Math.floor(Number(input[id] ?? BASE_STAT)));
+    // A saved value that is not a number must never turn the spread into NaN:
+    // one bad field would otherwise poison every stat derived from it.
+    const raw = Math.floor(Number(src[id]));
+    const wanted = Math.max(BASE_STAT, Number.isFinite(raw) ? raw : BASE_STAT);
     const extra = Math.min(wanted - BASE_STAT, left);
     out[id] = BASE_STAT + extra;
     left -= extra;

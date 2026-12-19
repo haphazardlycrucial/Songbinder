@@ -117,7 +117,8 @@ export class Herald {
 
   restore(data) {
     if (!data) return false;
-    this.builtHp = Math.max(0, Math.floor(Number(data.hp) || 0));
+    const hp = Math.floor(Number(data.hp));
+    this.builtHp = Number.isFinite(hp) ? Math.max(0, hp) : 0;
     this.traits = Array.isArray(data.traits)
       ? [...new Set(data.traits)].filter((id) => HERALD_TRAITS.some((t) => t.id === id))
       : [];
