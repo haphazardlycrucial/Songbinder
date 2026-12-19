@@ -36,6 +36,13 @@ const PARTS = {
     interval: 0.38,
     notes: [523, 659, 784, 880, 784, 659, 587, 523],
   },
+  // Thorns: a low, tangled figure that keeps turning back on itself.
+  thorns: {
+    wave: 'triangle',
+    volume: 0.05,
+    interval: 0.36,
+    notes: [220, 261.63, 246.94, 233.08, 196, 220, 246.94, 207.65],
+  },
 };
 
 export class AudioSystem {

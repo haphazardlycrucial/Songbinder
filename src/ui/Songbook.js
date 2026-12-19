@@ -16,6 +16,9 @@ import { ROLE_WORDS, sigilSvg } from './Sigils.js';
 
 /** A one-line summary of what the song does, from the resolved numbers. */
 function effectLine(resolved, def) {
+  if (resolved.thorns) {
+    return `${Math.round(resolved.thorns.base)} arcane back on any foe that hits you`;
+  }
   if (resolved.dot) {
     return `${Math.round(resolved.dot.base)} arcane every ${resolved.dot.interval} s · ${resolved.dot.ticks} ticks`;
   }

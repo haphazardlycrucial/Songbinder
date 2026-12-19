@@ -14,15 +14,16 @@
  * light, and the bursts throw a lot of them.
  *
  * The silver bow's bow, arrows and impacts live in their own module and are
- * updated from here alongside the wisps. So does the ghost chain Languor
- * shackles around a slowed mob's feet — same idea as the wisps, run in
- * reverse, in SlowChains.
+ * updated from here alongside the wisps. So do the ghost chains Languor
+ * shackles around a slowed mob's feet (SlowChains) and the briar wreath that
+ * Song of Thorns keeps wrapped around the bard (ThornRing).
  */
 import * as THREE from 'three';
 import { CONFIG } from '../core/Config.js';
 import { clamp } from '../core/MathUtils.js';
 import { SpectralBow } from './SpectralBow.js';
 import { SlowChains } from './SlowChains.js';
+import { ThornRing } from './ThornRing.js';
 
 const MAX_WISPS = 180;
 const TAU = Math.PI * 2;
@@ -204,6 +205,7 @@ export class SongEffects {
 
     this.bow = new SpectralBow(scene, bus);
     this.chains = new SlowChains(scene);
+    this.thorns = new ThornRing(scene, bus);
 
     // The song landing is the cue for the puff.
     bus.on('song:played', (event) => {
@@ -219,6 +221,7 @@ export class SongEffects {
     this.player = player;
     this.bow.update(dt, player, this.active.has('silverbough'), cast, target);
     this.chains.update(dt, enemies);
+    this.thorns.update(dt, player, this.active.has('thorns'), cast);
 
     // Point sprites are measured in pixels, so the scale follows the window.
     this.material.uniforms.uScale.value =
@@ -505,5 +508,6 @@ export class SongEffects {
     this.geometry.attributes.aSpark.needsUpdate = true;
     this.bow.clear();
     this.chains.clear();
+    this.thorns.clear();
   }
 }

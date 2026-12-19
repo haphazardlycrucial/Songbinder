@@ -4,10 +4,10 @@
  */
 import * as THREE from 'three';
 import { CONFIG } from '../core/Config.js';
-import { angleDamp, clamp } from '../core/MathUtils.js';
+import { angleDamp, angleDelta, clamp } from '../core/MathUtils.js';
 import { createPlayerModel } from './PlayerModel.js';
 import { WORLD_DATA } from '../world/WorldData.js';
-import { combatStats, createPrimaries, deriveStats, normalizePrimaries } from '../systems/StatData.js';
+import { FREE_POINTS, combatStats, createPrimaries, deriveStats, normalizePrimaries } from '../systems/StatData.js';
 
 const P = CONFIG.player;
 
@@ -28,13 +28,26 @@ export class Player {
     this.grounded = true;
     this.yaw = 2.62;
     this.targetYaw = this.yaw;
-    // Set for one frame by Game when the player right-drags; null means
-    // "face the direction of travel" instead.
-    this.overrideYaw = null;
+    // Free look: a left-drag holds the movement frame at the yaw where the
+    // drag began, so the lens can swing while she keeps her line.
+    this.lookFrame = null;
+    // Autorun runs forward. Back turns her round; letting go of back keeps
+    // her running that way until forward is pressed again.
+    this.autorunFlipped = false;
+    this.autorunBackHeld = false;
+    // The mouse chord walks her forward and lets the drag steer. The angle
+    // between her facing and the view is held from the moment the chord goes
+    // down, so the first step never veers; a camera swing turns both by the
+    // same amount.
+    this.chordHeld = false;
+    this.chordView = 0;
 
     this.kind = 'player';
     // Attributes are the source; derived combat and song stats are rebuilt
-    // whenever the character sheet spends a point.
+    // whenever the character sheet spends a point. `level` (and the points it
+    // has earned) is written by systems/Progression.js; the sheet spends them.
+    this.level = 1;
+    this.bonusPoints = 0;
     this.primaries = createPrimaries();
     this.derived = deriveStats(this.primaries);
     this.stats = combatStats(this.derived);
@@ -53,6 +66,11 @@ export class Player {
     this.modifiers = { moveSpeed: 1 };
 
     this.syncModel();
+  }
+
+  /** Creation points plus one per level gained. The only point budget. */
+  get pointBudget() {
+    return FREE_POINTS + this.bonusPoints;
   }
 
   get speed() {
@@ -79,10 +97,24 @@ export class Player {
     };
   }
 
+  /**
+   * Set the level (and therefore the point budget). Progression is the only
+   * caller; a reload restores the level through this same path, so a saved
+   * character can never arrive with fewer points than its level earned.
+   */
+  setLevel(level) {
+    const next = Math.max(1, Math.floor(Number(level) || 1));
+    this.level = next;
+    this.bonusPoints = next - 1;
+    // Re-normalise the spread against the new budget (a save made at a lower
+    // level still has to fit, and one made at a higher level may spend more).
+    this.setPrimaries({ ...this.primaries });
+  }
+
   /** Spend attributes from the character sheet. Rebuilds every derived number. */
   setPrimaries(next) {
     const beforeMax = this.maxVitality;
-    this.primaries = normalizePrimaries(next);
+    this.primaries = normalizePrimaries(next, this.pointBudget);
     this.derived = deriveStats(this.primaries);
     this.stats = combatStats(this.derived);
     this.songStats = this.buildSongStats();
@@ -112,22 +144,62 @@ export class Player {
     const bind = CONFIG.controls;
     const ax = input.axis(bind.left, bind.right);
     let az = input.axis(bind.back, bind.forward);
-    // Autorun is just "hold forward", so a hand on the keys overrides it.
-    if (input.autorun) az = Math.max(az, 1);
-    const forwardX = -Math.sin(cameraYaw);
-    const forwardZ = -Math.cos(cameraYaw);
-    const rightX = Math.cos(cameraYaw);
-    const rightZ = -Math.sin(cameraYaw);
+    // Autorun is just "hold forward". Forward is a manual takeover that also
+    // turns her away from the camera again; back turns her round, and letting
+    // go of back keeps her running that way until forward is pressed. "/" or
+    // a double tap of a forward key turns autorun itself off.
+    if (input.autorun) {
+      if (az > 0) this.autorunFlipped = false;
+      else if (this.autorunBackHeld && az === 0) this.autorunFlipped = true;
+      this.autorunBackHeld = az < 0;
+      if (az === 0) az = this.autorunFlipped ? -1 : 1;
+    } else {
+      this.autorunFlipped = false;
+      this.autorunBackHeld = false;
+    }
+    // Both mouse buttons held is the same "hold forward".
+    if (input.chordHeld()) az = Math.max(az, 1);
+    const chord = input.chordHeld();
+    if (chord && !this.chordHeld) {
+      this.chordView = angleDelta(cameraYaw, this.yaw);
+    }
+    this.chordHeld = chord;
+    // A left-drag is free look. The run keeps the frame it had when the drag
+    // began; changing the keys afterwards hands control back to the new view.
+    // A right-drag is the moving hand: it drops the free-look frame, so the
+    // run follows the view again and she turns with it.
+    if (input.isRightDragging) {
+      this.lookFrame = null;
+    } else if (input.isLeftDragging) {
+      if (!this.lookFrame) this.lookFrame = { yaw: cameraYaw, ax, az };
+      this.lookFrame.ax = ax;
+      this.lookFrame.az = az;
+    } else if (this.lookFrame && (ax !== this.lookFrame.ax || az !== this.lookFrame.az)) {
+      this.lookFrame = null;
+    }
+    const frameYaw = this.lookFrame ? this.lookFrame.yaw : cameraYaw;
+
+    const forwardX = -Math.sin(frameYaw);
+    const forwardZ = -Math.cos(frameYaw);
+    const rightX = Math.cos(frameYaw);
+    const rightZ = -Math.sin(frameYaw);
 
     let wishX = forwardX * az + rightX * ax;
     let wishZ = forwardZ * az + rightZ * ax;
-    const wishLen = Math.hypot(wishX, wishZ);
+    let wishLen = Math.hypot(wishX, wishZ);
     if (wishLen > 0.001) {
       wishX /= wishLen;
       wishZ /= wishLen;
     } else {
       wishX = 0;
       wishZ = 0;
+    }
+    // Both buttons walk her forward along her own facing. The drag steers
+    // that facing, so the walk follows the camera swing (see Facing below).
+    if (input.chordHeld()) {
+      wishX = Math.sin(this.yaw);
+      wishZ = Math.cos(this.yaw);
+      wishLen = 1;
     }
 
     const targetSpeed = wishLen > 0 ? this.speed : 0;
@@ -139,10 +211,11 @@ export class Player {
 
     this.position.x += this.velocity.x * dt;
     this.position.z += this.velocity.z * dt;
-    this.world.resolveBody(this.position, P.radius);
+    this.world.resolveBody(this.position, P.radius, this.position.y);
 
     // --- Ground and jumping ---------------------------------------------
-    const ground = this.world.heightAt(this.position.x, this.position.z);
+    // Pass her feet height so stacked castle floors pick the level she is on.
+    const ground = this.world.heightAt(this.position.x, this.position.z, this.position.y);
     if (this.grounded && input.anyPressed(...bind.jump)) {
       this.vy = P.jumpVelocity;
       this.grounded = false;
@@ -158,15 +231,21 @@ export class Player {
     }
 
     // --- Facing ----------------------------------------------------------
-    // A right-drag steers her directly; otherwise she faces where she walks.
-    if (this.overrideYaw !== null) {
-      this.targetYaw = this.overrideYaw;
-      this.yaw = angleDamp(this.yaw, this.overrideYaw, P.turnRate * 2, dt);
-      this.overrideYaw = null;
-    } else {
-      if (wishLen > 0.001) this.targetYaw = Math.atan2(wishX, wishZ);
-      this.yaw = angleDamp(this.yaw, this.targetYaw, P.turnRate, dt);
+    // She faces where she walks. Dragging a mouse button only turns the lens;
+    // it never turns her.
+    if (input.chordHeld()) {
+      // The chord keeps the angle she held to the view when the buttons went
+      // down; swinging the camera therefore turns her by the same amount,
+      // and the walk follows. This is the steering wheel of the run.
+      this.targetYaw = cameraYaw + this.chordView;
+    } else if (wishLen > 0.001) {
+      this.targetYaw = Math.atan2(wishX, wishZ);
+    } else if (input.isRightDragging) {
+      // Standing, the right button is the turning hand: she faces the way the
+      // camera looks, so a turn in place needs no movement key.
+      this.targetYaw = Math.atan2(-Math.sin(cameraYaw), -Math.cos(cameraYaw));
     }
+    this.yaw = angleDamp(this.yaw, this.targetYaw, P.turnRate, dt);
 
     // --- Out-of-combat regeneration (quality of life, not free healing) --
     if (this.time - this.lastDamageAt > P.regenDelay && this.vitality < this.maxVitality) {
@@ -182,11 +261,6 @@ export class Player {
       downed: false,
     });
     this.syncModel();
-  }
-
-  /** Turn her to face a heading for this frame (right-drag steering). */
-  faceHeading(yaw) {
-    this.overrideYaw = yaw;
   }
 
   syncModel() {
@@ -235,7 +309,11 @@ export class Player {
     this.velocity.set(0, 0, 0);
     this.yaw = 2.62;
     this.targetYaw = this.yaw;
-    this.overrideYaw = null;
+    this.lookFrame = null;
+    this.autorunFlipped = false;
+    this.autorunBackHeld = false;
+    this.chordHeld = false;
+    this.chordView = 0;
     this.lastDamageAt = -99;
     this.syncModel();
     this.bus.emit('player:respawned', {});

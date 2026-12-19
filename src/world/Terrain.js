@@ -13,6 +13,9 @@ const GRASS_DRY = new THREE.Color('#8d9557');
 const DIRT = new THREE.Color('#8a7654');
 const ROCK = new THREE.Color('#6f6a5f');
 const CAVE_ROCK = new THREE.Color('#494439');
+const SAND = new THREE.Color('#b3a177');
+const LAKE_BED = new THREE.Color('#34504c');
+const DEEP_BED = new THREE.Color('#283c3b');
 
 export class Terrain {
   constructor(data) {
@@ -23,11 +26,76 @@ export class Terrain {
 
     // Cached path points so colour lookups stay cheap per face.
     this.pathPoints = data.path;
+    this.roadPoints = data.kingdom?.road ?? [];
+    // The kingdom is levelled to one broad shelf before the rings, terraces
+    // and castle are laid over it. Its floor height is fixed, so geometry and
+    // terrain always agree.
+    this.kingdom = data.kingdom
+      ? {
+          ...data.kingdom,
+          height: data.kingdom.baseY,
+          soilColor: new THREE.Color(data.kingdom.soil ?? '#7b6a54'),
+        }
+      : null;
     this.cave = data.cave;
     this.spawn = data.spawn;
     this.spawnHeight = this.baseHeight(data.spawn.x, data.spawn.z);
     this.camp = data.camp;
     this.campHeight = this.baseHeight(data.camp.x, data.camp.z);
+    // Every wild camp gets a levelled shelf and its own trampled ground.
+    this.tribes = (data.tribes ?? [data.tribe]).map((t) => ({
+      ...t,
+      height: this.baseHeight(t.x, t.z),
+      soil: new THREE.Color(t.soil ?? '#6d5c42'),
+    }));
+    // A farmstead needs level ground to build and plough on. The shelf rises
+    // out of the wider slope over a few metres, so the clearing still reads as
+    // part of the vale rather than a plate dropped on it.
+    this.farms = (data.farms ?? []).map((f) => ({
+      ...f,
+      height: this.baseHeight(f.x, f.z),
+    }));
+    // Human villages sit on a true plateau: the whole walled core is flat,
+    // then the ground eases back into the vale over the cleared ring.
+    this.villages = (data.villages ?? []).map((v) => ({
+      ...v,
+      height: this.baseHeight(v.x, v.z),
+      core: v.core ?? 22,
+      clear: v.clear ?? 30,
+      soilColor: new THREE.Color(v.soil ?? '#6d5c44'),
+    }));
+    // Resource sites get the same kind of levelled shelf as a farm.
+    this.resourceSites = (data.resourceSites ?? []).map((s) => ({
+      ...s,
+      height: this.baseHeight(s.x, s.z),
+      clear: s.clear ?? CONFIG.resourceSite.kinds[s.kind]?.clear ?? 16,
+      soilColor: new THREE.Color(s.soil ?? '#6d5c42'),
+    }));
+    // Lakes sit below the old ground: bank above, bed below the water line.
+    this.lakes = (data.lakes ?? []).map((l) => {
+      const height = this.baseHeight(l.x, l.z);
+      return {
+        ...l,
+        height,
+        depth: l.depth ?? CONFIG.lakes.defaultDepth,
+        waterY: height - CONFIG.lakes.drop,
+      };
+    });
+
+    // Seasonal ground shader: uSnow is snow cover (0..1), uGroundTint grades
+    // the grass (spring fresh, summer warm, fall golden, winter cold).
+    this.groundUniforms = {
+      uSnow: { value: 0 },
+      uGroundTint: { value: new THREE.Color(1, 1, 1) },
+    };
+    this.mesh = null;
+    this.material = null;
+  }
+
+  /** Set snow cover and ground colour grade from the blended season state. */
+  applySeason(snowCover, tint) {
+    this.groundUniforms.uSnow.value = clamp(snowCover, 0, 1);
+    if (tint) this.groundUniforms.uGroundTint.value.copy(tint);
   }
 
   baseHeight(x, z) {
@@ -39,6 +107,16 @@ export class Terrain {
 
   heightAt(x, z) {
     let h = this.baseHeight(x, z);
+
+    // The kingdom shelf: flat under the whole city and easing back into the
+    // vale outside the walls. It runs before the cave shelf, so the cave floor
+    // keeps its own height if the outer blend ever reaches it.
+    if (this.kingdom) {
+      const k = this.kingdom;
+      const dk = Math.hypot(x - k.x, z - k.z);
+      const shelf = smoothstep(k.blendRadius, k.flatRadius, dk);
+      h = lerp(h, k.height, shelf);
+    }
 
     // Level the cave plateau so the chamber floor and its doorway are genuinely
     // flat — the whole shell has to sit on one shelf, not on a slope.
@@ -55,6 +133,49 @@ export class Terrain {
     const dk = Math.hypot(x - this.camp.x, z - this.camp.z);
     const camp = smoothstep(this.camp.radius + 5.5, this.camp.radius - 2, dk);
     h = lerp(h, this.campHeight, camp * 0.9);
+
+    // Each wild camp is a shallow bowl on its own shelf, so huts and stakes
+    // sit true and the people can roam it without climbing.
+    for (const t of this.tribes) {
+      const dt = Math.hypot(x - t.x, z - t.z);
+      const shelf = smoothstep(t.radius + 6.5, t.radius - 2.5, dt);
+      h = lerp(h, t.height, shelf * 0.92);
+    }
+
+    // Each farm sits on a wide, shallow shelf of its own.
+    for (const farm of this.farms) {
+      const clear = farm.clear ?? CONFIG.farm.clear;
+      const df = Math.hypot(x - farm.x, z - farm.z);
+      const shelf = smoothstep(clear + 7, clear * 0.62, df);
+      h = lerp(h, farm.height, shelf * 0.96);
+    }
+
+    // Each human village levels its full core before any lake is cut in.
+    for (const village of this.villages) {
+      const dv = Math.hypot(x - village.x, z - village.z);
+      const shelf = smoothstep(village.clear + 7, village.core, dv);
+      h = lerp(h, village.height, shelf * 0.97);
+    }
+
+    // Resource sites level their own yard before any lake is cut in.
+    for (const site of this.resourceSites) {
+      const clear = site.clear;
+      const ds = Math.hypot(x - site.x, z - site.z);
+      const shelf = smoothstep(clear + 7, clear * 0.62, ds);
+      h = lerp(h, site.height, shelf * 0.96);
+    }
+
+    // Lakes: a dry bank shelf outside, a shallow basin under the water.
+    for (const lake of this.lakes) {
+      const d = Math.hypot(x - lake.x, z - lake.z);
+      const shelf = smoothstep(lake.r + CONFIG.lakes.shelfWidth, lake.r, d);
+      h = lerp(h, lake.waterY + CONFIG.lakes.bank, shelf * 0.94);
+      if (d < lake.r) {
+        const t = d / lake.r;
+        const basin = smoothstep(1, 0.35, t);
+        h = lake.waterY - lake.depth * basin;
+      }
+    }
 
     return h;
   }
@@ -75,6 +196,11 @@ export class Terrain {
     return Math.sqrt(distToPolylineSq(x, z, this.pathPoints));
   }
 
+  roadDistance(x, z) {
+    if (!this.roadPoints.length) return Infinity;
+    return Math.sqrt(distToPolylineSq(x, z, this.roadPoints));
+  }
+
   faceColor(x, z, slope, out) {
     const n = fbm(x * 0.019, z * 0.019, this.seed + 41, 3);
     out.copy(GRASS_A).lerp(GRASS_B, n);
@@ -87,10 +213,63 @@ export class Terrain {
     const pd = this.pathDistance(x, z);
     if (pd < 6) out.lerp(DIRT, smoothstep(6, 1.6, pd) * 0.8);
 
+    // The road up to the kingdom's south gate.
+    const rd = this.roadDistance(x, z);
+    if (rd < 5) out.lerp(DIRT, smoothstep(5, 1.4, rd) * 0.82);
+
+    // Troddens apron round the outer wall.
+    if (this.kingdom) {
+      const dk = Math.hypot(x - this.kingdom.x, z - this.kingdom.z);
+      const k = this.kingdom;
+      if (dk < k.radius + 9) {
+        out.lerp(k.soilColor, smoothstep(k.radius + 9, k.radius, dk) * 0.55);
+      }
+    }
+
     // Trampled earth around the camp, so the clearing reads from a distance.
     const dk = Math.hypot(x - this.camp.x, z - this.camp.z);
     if (dk < this.camp.radius + 2.5) {
       out.lerp(DIRT, smoothstep(this.camp.radius + 2.5, this.camp.radius - 3, dk) * 0.5);
+    }
+
+    // Trampled camp ground, tinted to each tribe: scorched earth at Ashfang,
+    // wet flats at Tidecall, pale stone at Bonecairn.
+    for (const t of this.tribes) {
+      const d = Math.hypot(x - t.x, z - t.z);
+      if (d < t.radius + 3) out.lerp(t.soil, smoothstep(t.radius + 3, t.radius - 4, d) * 0.6);
+    }
+
+    // Trampled yard earth round the farmstead, still green at the field edge.
+    for (const farm of this.farms) {
+      const clear = farm.clear ?? CONFIG.farm.clear;
+      const d = Math.hypot(x - farm.x, z - farm.z);
+      if (d < clear) out.lerp(DIRT, smoothstep(clear, clear * 0.35, d) * 0.42);
+    }
+
+    // Village ground: a broad trodden ring inside the clearing, darker near
+    // the houses so the plateau reads as a lived-in place from afar.
+    for (const v of this.villages) {
+      const d = Math.hypot(x - v.x, z - v.z);
+      if (d < v.clear) {
+        out.lerp(v.soilColor, smoothstep(v.clear * 0.95, v.core * 0.55, d) * 0.46);
+      }
+    }
+
+    // Resource yards have their own trodden earth tint.
+    for (const site of this.resourceSites) {
+      const d = Math.hypot(x - site.x, z - site.z);
+      if (d < site.clear) out.lerp(site.soilColor, smoothstep(site.clear, site.clear * 0.35, d) * 0.55);
+    }
+
+    // Lake shore: pale sand at the bank, dark wet bed under the surface.
+    for (const lake of this.lakes) {
+      const d = Math.hypot(x - lake.x, z - lake.z);
+      if (d < lake.r + 6) out.lerp(SAND, smoothstep(lake.r + 6, lake.r + 0.5, d) * 0.9);
+      if (d < lake.r) {
+        const t = d / lake.r;
+        out.lerp(LAKE_BED, smoothstep(1, 0.62, t) * 0.85);
+        out.lerp(DEEP_BED, smoothstep(0.6, 0.2, t) * 0.6);
+      }
     }
 
     const dc = Math.hypot(x - this.cave.x, z - this.cave.z);
@@ -109,6 +288,9 @@ export class Terrain {
     const positions = new Float32Array(tris * 9);
     const colors = new Float32Array(tris * 9);
     const normals = new Float32Array(tris * 9);
+    // Per-face snow catch: 1 on level ground, 0 on cliffs, lake beds and the
+    // cave floor. The shader scales it by the seasonal snow cover.
+    const snow = new Float32Array(tris * 9);
 
     // Pre-compute the corner heights once.
     const heights = new Float32Array((seg + 1) * (seg + 1));
@@ -138,6 +320,16 @@ export class Terrain {
       const j = (Math.sin(cx * 12.9898 + cz * 78.233) * 43758.5453) % 1;
       color.multiplyScalar(1 + Math.abs(j) * 0.1 - 0.035);
 
+      let snowCatch = 1 - smoothstep(0.12, 0.45, 1 - Math.max(0, nrm.y));
+      for (const lake of this.lakes) {
+        const d = Math.hypot(cx - lake.x, cz - lake.z);
+        if (d < lake.r + 5) snowCatch *= smoothstep(lake.r - 0.5, lake.r + 5, d);
+      }
+      const dCave = Math.hypot(cx - this.cave.x, cz - this.cave.z);
+      if (dCave < this.cave.radius + 7) {
+        snowCatch *= smoothstep(this.cave.radius - 1, this.cave.radius + 7, dCave);
+      }
+
       for (const [v, x, z, y] of [
         [0, x0, z0, y0],
         [1, x1, z1, y1],
@@ -153,6 +345,9 @@ export class Terrain {
         colors[o] = color.r;
         colors[o + 1] = color.g;
         colors[o + 2] = color.b;
+        snow[o] = snowCatch;
+        snow[o + 1] = snowCatch;
+        snow[o + 2] = snowCatch;
       }
       p += 9;
     };
@@ -177,12 +372,36 @@ export class Terrain {
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute('aSnow', new THREE.BufferAttribute(snow, 1));
 
+    const uniforms = this.groundUniforms;
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uSnow = uniforms.uSnow;
+      shader.uniforms.uGroundTint = uniforms.uGroundTint;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aSnow;\nvarying float vSnow;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSnow = aSnow;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nuniform float uSnow;\nuniform vec3 uGroundTint;\nvarying float vSnow;'
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+diffuseColor.rgb *= uGroundTint;
+float snowMask = clamp(vSnow * smoothstep(0.0, 0.55, uSnow), 0.0, 1.0);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.84, 0.90), snowMask);`
+        );
+    };
+    mat.customProgramCacheKey = () => 'terrain-season-v1';
     const mesh = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = true;
     mesh.castShadow = false;
     mesh.name = 'terrain';
+    this.mesh = mesh;
+    this.material = mat;
     return mesh;
   }
 }

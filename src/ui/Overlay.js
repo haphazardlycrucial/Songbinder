@@ -5,12 +5,15 @@
 const CONTROLS = [
   ['Mouse', 'Free cursor — hover a foe to read it'],
   ['Click L / R', 'Select that enemy; empty ground clears'],
-  ['Right-drag', 'Turn her — the camera follows her back'],
-  ['Left-drag', 'Orbit the camera around her'],
+  ['Left-drag', 'Free look — the run keeps its line'],
+  ['Right-drag', 'Turn her — orbit the camera; she faces the new view'],
+  ['Hold L + R', 'Walk forward — drag left or right to steer her'],
   ['Wheel', 'Zoom — shoulder to battlefield'],
   ['W A S D', 'Move'],
   ['Numpad 8 5 4 6', 'Move — 8 forward, 5 back, 4 / 6 strafe'],
-  ['/', 'Autorun — press / again, or forward / back, to stop'],
+  ['Numpad 0', 'Look where she is facing — the camera swings round to her heading'],
+  ['/', 'Autorun — / toggles; back turns her, letting go keeps it until forward'],
+  ['Double-tap forward', 'Toggle autorun — W or numpad 8, twice quickly'],
   ['Q / Tab', 'Target the nearest foe, or cycle through them'],
   ['Space', 'Hop'],
   ['1 – 9, 0', 'Sing the song on that bar slot'],
@@ -19,6 +22,8 @@ const CONTROLS = [
   ['Shift + key', 'Release a song that is playing'],
   ['X', 'Release every song'],
   ['C', 'Character sheet — attributes, derived stats and tooltips'],
+  ['R', 'Camp ledger — needs, production, shipments, supply and demand'],
+  ['E', 'World events — search and browse every event and its live state'],
   ['H', 'Songbook and help'],
   ['P / Esc', 'Pause'],
   ['M', 'Mute the music'],
@@ -43,7 +48,8 @@ export class Overlay {
           drag the skitterling to a crawl, and pull it out into the light.
         </p>
         <p class="dim">
-          Ten attribute points are yours. Open <b>Attributes</b> now, or press <b>C</b> in the vale.
+          Ten attribute points are yours, and every level earns another. Open <b>Attributes</b> now,
+          or press <b>C</b> in the vale.
         </p>
         <div class="actions">
           <button class="btn primary" data-action="enter">Enter the vale</button>
@@ -52,7 +58,7 @@ export class Overlay {
         </div>
         <p class="footnote">
           WASD or the numpad to move · drag to look · click a foe to target · 1 – 9 and 0 or a song tile to sing ·
-          L for your lantern · H for the songbook.
+          L for your lantern · H for the songbook · R for the camp ledger · E for world events.
           Everything here is generated in your browser: no downloads, no accounts, no servers.
         </p>
       </div>
@@ -69,11 +75,14 @@ export class Overlay {
           <button class="btn primary" data-action="resume">Resume</button>
           <button class="btn" data-action="attributes">Attributes</button>
           <button class="btn" data-action="help">Songbook</button>
+          <button class="btn" data-action="ledger">Camp ledger</button>
+          <button class="btn" data-action="events">World events</button>
           <button class="btn" data-action="restart">Restart</button>
         </div>
         <p class="footnote">
-          Progress is not saved: this is a single-session prototype.
-          Everything you see is generated in the browser — no downloads, no servers.
+          Your level, attributes and song bar are kept in this browser. The vale itself is
+          regenerated from its seed each time. Everything you see is generated in the browser —
+          no downloads, no servers.
         </p>
       </div>
 
@@ -100,6 +109,8 @@ export class Overlay {
       else if (action === 'help') this.game.showSongbook();
       else if (action === 'back') this.back();
       else if (action === 'attributes') this.game.showCharacter();
+      else if (action === 'ledger') this.game.showEconomy();
+      else if (action === 'events') this.game.showEvents();
     });
   }
 

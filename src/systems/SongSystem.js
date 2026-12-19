@@ -29,7 +29,7 @@ export class SongSystem {
     this.graceUntil = -1; // a completed cast is briefly unbreakable
     this.recoverUntil = -1; // after a fizzle
 
-    bus.on('player:damage', ({ amount } = {}) => this.onDamaged(amount ?? 0));
+    bus.on('player:damage', (event = {}) => this.onPlayerDamaged(event));
     bus.on('player:downed', () => this.stopAll('downed'));
   }
 
@@ -101,6 +101,8 @@ export class SongSystem {
   validateTarget(def) {
     const target = this.getTarget();
     if (!target || target.dead) return { event: 'song:no-target' };
+    // A woodland creature can be looked at, but songs are for foes.
+    if (target.kind === 'critter') return { event: 'song:not-a-foe', target };
     if (def.range) {
       const distance = Math.hypot(
         target.position.x - this.player.position.x,
@@ -141,6 +143,39 @@ export class SongSystem {
     this.cast.elapsed = Math.max(0, this.cast.elapsed - applied);
     this.cast.pushback += applied;
     this.bus.emit('song:pushback', { def: this.cast.def, amount: applied });
+  }
+
+  /**
+   * A landed hit pushes or breaks a cast as before. If a Song of Thorns is
+   * playing, the same hit also answers the attacker. This runs on player:damage,
+   * before a lethal blow downs the bard and stops her songs.
+   */
+  onPlayerDamaged(event = {}) {
+    this.onDamaged(event.amount ?? 0);
+    const attacker = event.meta?.attacker;
+    if (attacker?.kind === 'enemy') this.retaliate(attacker);
+  }
+
+  /**
+   * Song of Thorns pays a blow back through the one damage pipeline, so song
+   * power, warding, variance and crits all apply exactly as they do to a chant.
+   */
+  retaliate(attacker) {
+    const entry = this.active.get('thorns');
+    if (!entry || !this.combat || !attacker || attacker.dead || attacker.dormant) return null;
+    const thorns = entry.resolved.thorns;
+    if (!thorns) return null;
+
+    const result = this.combat.deal(this.player, attacker, {
+      base: thorns.base,
+      type: thorns.type ?? 'arcane',
+      source: entry.def.name,
+      tags: ['song', 'thorns'],
+    });
+    if (result.applied) {
+      this.bus.emit('song:thorns', { def: entry.def, target: attacker, result });
+    }
+    return result;
   }
 
   /** Manual break, kept for anything that must stop a cast outright. */

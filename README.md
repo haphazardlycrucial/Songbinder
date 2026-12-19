@@ -27,6 +27,29 @@ hollow hill. Three mobs live inside, far enough apart that they do not body-pull
 | **Skitterling** | yellow | Faster than you, sees far, hits quickly. This is what the slow song is for. |
 | **Stonehide Brute** | red | As fast as you and much bigger. Hits very hard. This is what pacify is for. |
 
+West of the shrine, off the trail, stands **Thornclaw Camp** — a wild tribe that answers to nothing in the
+vale. Hide huts round a long house and a cook-fire, totems, drums and banners. Ten **Thornclaw Raiders**
+roam the middle in packs of three; they gather at the fire, stand about, and walk out as a knot. Six
+**Thornclaw Tribesmen** keep to their posts: the drum-keeper, the firetender, a lookout and three at their
+hut doors. Nothing keeps them in — raiders leash at 70 paces and walk back to the camp.
+
+Three more wild camps keep their own ground, each with a different look but the same old ways:
+
+- **Ashfang Camp**, south-east in the scrub: a burnt camp. Charred lean-tos with their seams still
+  glowing, a wide coal pit ringed with basalt shards, the ribs of some great beast arched over the
+  fire, and banners of black hide with an ember stripe. Scorched earth underfoot.
+- **Tidecall Camp**, north-west on the flats: driftwood lean-tos roofed in reed, a standing pool
+  ringed with pebbles and stepping stones, reed weirs, net frames, a fish rack, shell chimes and a
+  driftwood gate. Bleached timber and teal paint.
+- **Bonecairn Camp**, north-east on the hill: fur tents with pale skirts pegged out, a great
+  skull-topped cairn in the middle, a ring of standing stones, antler arches, bone chimes and a
+  skull rack, on pale ground.
+
+Each camp keeps its own packs and its own folk: **Ashfang**, **Tidecall** and **Bonecairn Raiders**
+roam their middles three at a time, with a char-keeper, net-mender, cairn-tender and their kind at
+the fires. Their nameplates carry their camp, so a raider from the black camp never reads as a
+Thornclaw. The compass points at all four camps.
+
 The intended opening: **pacify the brute** from outside its range, **slow the skitterling** (which
 pulls it), then run it out of the cave and kite it while keeping three songs spinning. Nothing keeps
 them in: mobs route through the cave mouth when a chase crosses the threshold, and follow you out
@@ -107,9 +130,10 @@ a stone hearth, a chest, a shelf, coats on pegs and a rug. Nothing in there is s
 
 ## Day and night
 
-World time runs on one clock. A full day is eight real minutes (`CONFIG.time.dayLength`); the player
-frame carries it as **Day 1 · 7:30 AM**, and the sky, fog and lights all read from that same number.
-The clock stops while the game is paused.
+World time runs on one clock. A full day/night cycle is five real minutes (`CONFIG.time.dayLength`,
+300 s at speed 1); the player frame carries the season as the label and the time as
+**Wk 1 · 7:30 AM**, while panels show **Spring · Week 1 · 7:30 AM**. The sky, fog, lights and the
+season calendar all read from that same number. The clock stops while the game is paused.
 
 The look is a table of keyframes in `systems/DayData.js` — deep night, late night, sunrise, morning,
 noon, afternoon, sunset, nightfall, and back to deep night. `systems/DayCycle.js` interpolates
@@ -146,9 +170,60 @@ schedules, lamp lighting, camp shifts or music without touching the clock.
 To retune the look, edit `DayData.js` (one row per moment); to retune the clock or the lamp, edit
 `CONFIG.time` and `CONFIG.lantern`. No other file needs to change.
 
+## Seasons
+
+The seasons share the day clock; they are not a second timer. The year is 12 months of 4 weeks
+(28 days a month, 84 days a season, 336 days a year), starting in March: Spring, Summer, Fall and
+Winter, three months each. One 24-hour day/night cycle carries **7 calendar days** (one week), so at
+the chosen 5-minute cycle:
+
+- a month is 20 real minutes, a season is 60 real minutes (12 cycles), a year is 4 hours;
+- the 14-day (two-week) transition at each boundary lasts 10 real minutes: 7 days before and 7
+  days after. The two seasons blend with a smoothstep curve (50/50 exactly at the boundary, only
+  those two active) and every visual reads the same weights, so nothing pops;
+- the game starts on Day 1 at 7:30 AM in early Spring, about 73% Spring and 27% Winter, so the
+  opening minutes show snow receding and blossom arriving.
+
+`systems/DayCycle.js` owns the calendar and returns a `season` snapshot (`id`, `name`, `phase`,
+`weights`, `blend`, `progress`, `weekOfSeason`, `monthName`, `year`, and so on) beside the `sky`
+state. It emits `time:season` when the dominant season changes. `CONFIG.seasons` holds the calendar
+shape (`monthsPerSeason`, `weeksPerMonth`, `daysPerWeek`, `calendarDaysPerCycle`, `transitionDays`,
+`startSeason`). `systems/SeasonData.js` holds every seasonal table (sky grade, weather, ground
+tint and snow, foliage palette, wildlife activity), and `scripts/season-sim.mjs` runs the timing
+tests and prints the clock-candidate table without waiting in real time.
+
+What changes with the season (all blended by the same two-week weights):
+
+- **Sky and fog:** colour grade, sun/hemisphere fill and fog near/far move from fresh green
+  spring to warm summer, amber fall and short, cold, hazier winter light.
+- **Trees and ground cover:** one shared foliage shader gives pines a frosted winter palette with
+  snow on upward faces, turns broadleaf crowns red, russet or gold in fall, opens redbud/dogwood
+  pink blossom in spring, and shrivels leaves, ferns, bushes and grass toward bare limbs in winter
+  without rebuilding any mesh or chunk.
+- **Ground and lakes:** terrain snow catches on level faces (not cliffs, lake beds or the cave
+  floor) and fades in with the winter blend; grass is tinted per season; lakes freeze from open
+  water to pale ice as snow settles.
+- **Farm:** the field gets a snow sheet, fall turns crops gold, deep winter pauses growth and
+  hides buried crops; farmers stop field work under snow.
+- **Clothing:** villagers (seven roles) and all camp, farm and site workers wear a faded-in winter
+  layer: wool coat, shoulder mantle, scarf, mittens and a fur cap with ear flaps.
+- **Wildlife:** bears den all winter and wake in spring; squirrels, rabbits and deer thin out in
+  winter; wolves roam more; foxes stay steady. Each animal has a fixed presence threshold so
+  activity changes hide or return them gradually.
+- **Weather and ambience (`render/SeasonFX.js`):** drifting low-poly clouds (count and greyness
+  follow the season), rain and snowfall driven by a slow calendar front so storms come and go,
+  falling leaves, spring petals, summer-night fireflies and day butterflies. A fall-to-winter
+  boundary can show leaves, cold rain and first snow together; precipitation hides inside the cave.
+
+World events can gate on the season with a `{ type: 'season', season: 'summer' }` condition
+(also accepts a month name, a list, `phase: 'early' | 'core' | 'late'` and `exact: true` to skip
+the overlap). The ten existing events are unchanged; Midsummer Fair is the natural first candidate
+to tie to summer later.
+
 ## Attributes
 
-Wren starts with **10 in each of six attributes and 10 points to place**. Press **C** — on the title
+Wren starts with **10 in each of six attributes and 10 points to place**, plus **one more point
+for every level she gains**. Press **C** — on the title
 screen or in the vale — to open the character sheet. Each attribute has a tooltip with its current
 effect; the right-hand column shows the derived numbers the simulation actually reads. Points can be
 spent or refunded at any time, so there is no separate creation screen and no lore to click through.
@@ -192,6 +267,13 @@ every three seconds, five ticks, and drags it onto you. **Song of the Silver Bow
 spectral bow while it plays and looses an arrow at your target every two seconds; both need a
 selected foe.
 
+**Song of Thorns** (6) wraps a briar wreath of brown vines and dark green thorns around the bard
+for 14 s. Every enemy blow that lands on her answers the attacker for 12 base arcane damage —
+between the bow's 10 an arrow and the threnody's 14 a tick — through the same `Combat.deal` path,
+so song power, warding, variance and critical hits all apply. A hit that is avoided, ignored by
+i-frames or comes from anything other than a foe does not answer. Each answer makes the wreath
+flare and throw a fresh spray of thorns.
+
 ### The songbook and the song bar
 
 Ten slots sit along the bottom, keyed **1–9 and 0**. The key belongs to the slot, not the song, so
@@ -210,6 +292,58 @@ first and then the slot. A song already on the belt moves rather than duplicatin
 whatever was in the slot. The book pauses the vale, like the character sheet, so nothing has to be
 rearranged mid-pull. There is no save file yet, so the belt lasts the session.
 
+## Levels and the save
+
+Experience comes from two places: a mob that dies, and a **camp clear**. A mob's xp comes from
+`systems/EnemyXp.js`: `vitalityMax / 4`, times a `danger` multiplier for what health misses, times
+its behaviour tags (`ranged`, `shielded`, `splitter`, `healer`, `summoner`; `training` and `summoned`
+pay 0). A def's `rank` is a HUD label and sanity band, not an xp input; Progression, Herald and the
+HUD all read the one computed `xpValue`. A camp pays a bonus when its whole roster of raiders is down **at the same time** —
+any raider that respawns empties that camp's set, so a clear means one clean sweep inside a spawn
+window, not kills accumulated over an afternoon. Downing the player empties every set too.
+
+A level costs `baseXp × level^curve` (90 XP for the first, 222 for the second), and every level
+hands back **one attribute point**, spent on the character sheet like the ten creation points. The
+sheet shows the level, the unspent points and the same derived numbers as before, so a point is
+worth exactly what it always was — there is no second progression currency.
+
+The player frame carries a thin bar under vitality with the progress to the next level, and the
+level itself as a badge beside her name. Kills read `Mossback Grubber falls. +14 xp`.
+
+**The character is saved in the browser.** `systems/Save.js` writes one small object under
+`songbinder.vale.v1`: level, xp, clears, kills, the attribute spread and the ten-slot belt. Nothing
+else — the vale regenerates from its seed. It is written when xp lands, when a point is spent, when
+the songbook closes, on pause and on `pagehide`, and it is read once at startup. A save from an
+older version, a corrupt string or a browser that refuses to store anything is ignored rather than
+fatal; a refused write raises one toast and the session carries on unsaved.
+
+**Restart** (on the pause screen) returns the bard to the shrine and resets the cave, the camps and
+the crew. It does not touch the character: level, xp and the belt survive it, because a bad pull
+should cost you a walk.
+
+## The traveller
+
+One person walks the vale. Plain road clothes, the bard's own size, a walking stick and a satchel.
+Their plate reads **A Traveller**. They keep no camp and hold no post, and they have no reason to be
+anywhere in particular. Stand still and they pass you by. Walk toward them and they are gone at a run.
+
+You cannot catch them, by design: their sprint is the bard's own speed times 1.25, so no agility
+point and no Quickstep ever closes the gap. Songs do not hold them either — a dormant foe cannot be
+slowed, calmed, poisoned or hurt. That is everything the vale says about them.
+
+What happens underneath is this. Their vitality pool starts at **100**, the bard's own starting
+vitality, because they are only a person. Every mob that dies adds `hpPerKill`. Every wild camp that
+is cowed adds more, and teaches one **trait**: Bleed from the Thornclaw, Ember from Ashfang, Undertow
+from Tidecall, Bone Ward from Bonecairn. `systems/Herald.js` owns the pool and the traits;
+`systems/HeraldData.js` holds them as rows. Both are saved with the character.
+
+None of it shows. The model never changes size, no trait is drawn on them, the target window hides
+their health bar, and no toast mentions them. The fight does not open in this pass either:
+`Herald.shouldAwaken()` returns `CONFIG.herald.canAwaken`, which is false, so nothing you do can start
+it. To look at them awake, open the console and run `__bard.herald.awaken()` — the name becomes
+**The First Song**, the pool becomes their real vitality, and they turn and fight.
+`__bard.debugState().herald` shows the pool and the traits at any time.
+
 ### Controls
 
 | Input | Action |
@@ -218,12 +352,15 @@ rearranged mid-pull. There is no save file yet, so the belt lasts the session.
 | Click (left or right) | Select that enemy; click empty ground to clear |
 | Q | Target the nearest enemy |
 | Tab | Cycle to the next enemy |
-| Right-drag | Turn the bard — the camera follows her back |
-| Left-drag | Orbit the camera around her without turning her |
+| Left-drag | Free look — orbit the camera while she keeps her line |
+| Right-drag | Turn her in place — orbit the camera; she faces the new view |
+| Hold L + R | Walk forward — drag left or right to steer her |
 | Wheel | Zoom from shoulder-cam out to a battlefield view |
 | W A S D | Move (camera-relative) |
 | Numpad 8 5 4 6 | Move — 8 forward, 5 back, 4 / 6 strafe (the numpad never sings) |
-| / | Autorun — press / again, or press forward / back, to stop (strafing keeps it on) |
+| Numpad 0 | Look where she is facing — the camera eases round to her heading while the run keeps its angle |
+| / | Autorun — / toggles it; back turns her round, and letting go keeps that heading until forward is pressed |
+| Double-tap forward | Toggle autorun — press W or numpad 8 twice quickly |
 | Space | Hop |
 | 1 – 9, 0 | Sing the song on that bar slot |
 | Click a song tile | Sing that song; click it again while singing to cancel |
@@ -268,12 +405,12 @@ breaks pacify, always pulls, and heals back to full if a mob leashes home.
 
 ## Scope guardrails
 
-This pass is deliberately small. Not included, on purpose: loot, XP, levels, inventory,
-instruments, saving, multiple zones, or networked play. The logging camp is scenery that works —
+This pass is deliberately small. Not included, on purpose: loot, inventory,
+instruments, multiple zones, or networked play. The logging camp is scenery that works —
 it cuts, hauls and stacks — but there is no crafting: no recipes, no inventory, no way to spend the
-lumber yet. It exists so the world has something being made in it. There are two damage songs — a
-thorned damage-over-time and a spectral bow — and no mob spellcasting; the point of the damage work
-was the shared pipeline, not a spellbook.
+lumber yet. It exists so the world has something being made in it. There are three damage songs — a
+thorned damage-over-time, a spectral bow, and a briar ring that answers blows — and no mob
+spellcasting; the point of the damage work was the shared pipeline, not a spellbook.
 The systems below are shaped so each of those is an additive change rather than a rewrite.
 
 The world is one valley plus one cave. It is "persistent" in the sense that the simulation runs
@@ -301,12 +438,21 @@ src/
     Cave.js          hollow hill: two dome shells, wall pillars, doorway, floor
     Props.js         forest, boulders, ground cover, the shrine
     Camp.js          logging camp: mill, stacks, tents, standing timber
+    Kingdom.js       the walled kingdom of Crownmere: assembly, floors, indoor checks
+    KingdomData.js   kingdom layout as data: levels, rooms, thrones, city plan, ramps
+    KingdomGeo.js    kingdom geometry helpers and colour palette
+    KingdomCastle.js the keep: towers, walls, roofs, doors, windows, banners
+    KingdomCity.js   the three elevated rings, walls, gates, houses and stalls
+    KingdomRooms.js  ground floor rooms: foyer, ballroom, throne room, kitchen, halls
+    KingdomUpper.js  upper floor: library, solar, bedchamber, council, gallery
+    KingdomDungeon.js the dungeon below: corridor, cells, stair, props
     World.js         assembles the world and answers questions about it
   render/
     Renderer.js      surface, camera, sky, fog
     Lighting.js      sun with a shadow camera that follows, torches
     SongEffects.js   visible song effects: Quickstep's wisps (a wisp can carry a glint)
     SpectralBow.js   the silver bow's cast, nocked arrow, bolts and impacts
+    ThornRing.js     Song of Thorns: brown vine strands and dark green thorns circling the bard
     Lantern.js       the lamp Wren carries: hip mesh, swinging, the game's one real light
     LanternField.js  placed camp lanterns as instanced glass + ground-glow decals, never lights
     GeoUtils.js      procedural geometry toolkit (dome, boulder, paint, merge)
@@ -319,17 +465,26 @@ src/
     WorkerModel.js   a camp hand, and his walk / carry / chop animation
     ModelUtils.js    shared part/material helpers
   systems/
-    DayCycle.js      world clock, sky interpolation, phase events
+    DayCycle.js      world clock, season calendar and blend, sky interpolation, phase events
+    SeasonData.js    seasonal tables: sky grade, weather, ground, foliage palette, wildlife
+    SeasonFX.js      seasonal clouds, rain, snow, leaves, petals, fireflies, butterflies
     DayData.js       the sky as keyframes: colours and intensities per hour
     LanternData.js   lantern types as data: colour, radius stat, granted stats
     Lanterns.js      carried + placed lanterns: equip, toggle, stats, click picking
     StatData.js      the six attributes, derived stats and tooltip copy
     SongData.js      song definitions as data + stat resolution
     SongSystem.js    the twisting state machine
+    Progression.js   xp, levels, camp clears: the only owner of earned points
+    Herald.js        the traveller: its vitality pool, traits and dormant state
+    HeraldData.js    the traits a cowed camp teaches, as data
+    Save.js          the character in localStorage: level, spread and belt
     Loadout.js       the ten bar slots: which song sits on which key
     Targeting.js     cursor picking: hover, click, selection rings
     Damage.js        the damage pipeline and the Combat entry point
     Workers.js       fellers and sawyer: tree claims, hauling, mill feed, the cart run, work hours
+    KingdomPeople.js Crownmere's residents: routes and posts, one instanced mesh per role
+    GoldData.js      gold tables: goods and prices, stations, role maps, roster
+    GoldEconomy.js   gold: chests, purses, wages, market days, trade payments, tips
   camera/
     CameraRig.js     orbit, smooth zoom, camera collision, a room profile indoors
   ui/
@@ -355,6 +510,9 @@ src/
 | Which songs are on the bar, and on which key? | `systems/Loadout.js` |
 | What is a song? | `systems/SongData.js` |
 | What are my attributes, and what do they change? | `systems/StatData.js` |
+| How much xp does a mob or a camp pay? | `core/Config.js` (`enemies`, `progression`) |
+| What is my level, and what has been saved? | `systems/Progression.js`, `systems/Save.js` |
+| How strong is the traveller, and what has it learned? | `systems/Herald.js`, traits in `systems/HeraldData.js` |
 | What time is it, and what does the sky look like? | `systems/DayCycle.js`, keyframes in `systems/DayData.js` |
 | How long is a day? | `core/Config.js` (`time`) |
 | How dark is night, and what does a light cost? | night rows in `systems/DayData.js`, `core/Config.js` (`lantern`) |
@@ -367,6 +525,7 @@ src/
 | Where is the crew's house? | `world/WorldData.js` (`camp.bunkhouse`) |
 | Where is the map? | `world/WorldData.js` |
 | Can I be calmed? | `entities/Enemy.js` |
+| What does a good cost in gold, and who holds how much? | `systems/GoldData.js` (`GOLD_SETUP`), `systems/GoldEconomy.js` |
 
 ## Extending it
 
@@ -378,11 +537,18 @@ slot to carry it. No key is assigned here: keys belong to slots.
 `Shift + L` pages through the rows until there is an inventory to hold them; a placed lamp is a
 `{ x, z }` entry in `WorldData.camp.lanterns`.
 
-**A new mob** needs stats in `Config.enemies` and a builder in `EnemyModels.js`; register it in
+**A new mob** needs stats in `Config.enemies` (including its `xp`) and a builder in `EnemyModels.js`; register it in
 the `BUILDERS` map and place it in `WorldData.spawns`.
 
 **A new place** is an edit to `WorldData.js` (another cave, pillars, path legs, spawns) plus,
 if it needs a new silhouette, a builder. Nothing in the game loop needs to know.
+
+**Gold** is one currency for every settlement and resident. Prices and goods live in
+`GoldData.js` (`GOLD_GOODS`); a station (wage, starting purse, market basket) is a row in
+`GOLD_STATIONS`, and a role maps to a station in the role tables beside it. `GoldEconomy` pays
+wages at dawn, runs market days, charges the posted price when a settlement takes a shipment
+from the vale store, and pays Wren a coin when listeners tip her. `bun scripts/gold-sim.mjs`
+replays the economy over 60 game days for 54 price and gold setups and prints the best one.
 
 **Instruments and stats** already have a seam: the Player's derived `songStats` are folded into every
 song by `resolveSong`, and combat reads `player.stats`. Add a modifier to those objects — a lute that
@@ -406,7 +572,10 @@ relative, so it works from itch's nested URL, any static host, or a local server
 - No general pathfinding: mobs steer with obstacle probes plus a single hard-coded route (the cave
   mouth). That covers this valley, but a second entrance or a branching dungeon would need real
   navmesh work.
-- No level-ups yet: the 10 creation points are the only attribute points, though they can be
-  re-spent at any time from the sheet.
-- No save file. Reloading starts a fresh valley (deterministic, so the same one).
+- No level-ups beyond the xp curve: a level is one attribute point and nothing else yet — no new
+  songs, no talents, no gear.
+- The save holds the character only. There is no world save, so reloading starts the same valley at
+  the same time of day with every mob alive.
+- The traveller stays dormant. There is no waking trigger, no fight and no trait in play yet; only a
+  debug hook opens the fight.
 - Audio needs one click/keypress before the browser will play it.

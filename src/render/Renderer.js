@@ -93,11 +93,16 @@ export class Renderer {
     attr.needsUpdate = true;
   }
 
-  setFogColor(hex) {
-    if (this.scene.fog && this._fogHex !== hex) {
+  /** Recolour the fog and, when given, move its near/far range (season haze). */
+  setFogColor(hex, near = null, far = null) {
+    const fog = this.scene.fog;
+    if (!fog) return;
+    if (this._fogHex !== hex) {
       this._fogHex = hex;
-      this.scene.fog.color.set(hex);
+      fog.color.set(hex);
     }
+    if (near != null && fog.near !== near) fog.near = near;
+    if (far != null && fog.far !== far) fog.far = far;
   }
 
   resize() {
@@ -111,6 +116,10 @@ export class Renderer {
   }
 
   render() {
+    // Keep the 700 m sky dome centred on the camera. Without this the dome is
+    // fixed at the world origin, and at the far edge of a 680 m world its far
+    // side falls outside the 900 m camera and clips into a black hole.
+    this.sky.position.set(this.camera.position.x, 0, this.camera.position.z);
     this.renderer.render(this.scene, this.camera);
   }
 

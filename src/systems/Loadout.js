@@ -9,7 +9,8 @@
  *
  * Keys belong to slots, never to songs, so rearranging the bar never moves a
  * key out from under your fingers. The songbook is the only writer; the HUD and
- * the Game only read. There is no save file yet, so the belt lasts the session.
+ * the Game only read. `restore` is for systems/Save.js: the belt is part of the
+ * character, so a reload puts the songs back on the same keys.
  */
 import { CONFIG } from '../core/Config.js';
 import { SONGS, SONG_BY_ID } from './SongData.js';
@@ -69,6 +70,24 @@ export class Loadout {
     this.slots[index] = null;
     this.version++;
     return true;
+  }
+
+  /** Put a saved belt back, ignoring ids this build no longer knows. */
+  restore(slots) {
+    if (!Array.isArray(slots)) return false;
+    let changed = false;
+    const seen = new Set();
+    for (let i = 0; i < this.slots.length; i++) {
+      const id = slots[i];
+      const valid = id && SONG_BY_ID.has(id) && !seen.has(id) ? id : null;
+      if (valid) seen.add(valid);
+      if (this.slots[i] !== valid) {
+        this.slots[i] = valid;
+        changed = true;
+      }
+    }
+    if (changed) this.version++;
+    return changed;
   }
 
   snapshot() {

@@ -71,6 +71,19 @@ export const SONGS = [
     effects: { bow: { base: 10, interval: 2, type: 'arcane' } },
     hint: 'A spectral bow draws in the air. While the song lasts, it looses an arrow at your target every two seconds — arcane damage at thirty paces.',
   },
+  {
+    id: 'thorns',
+    name: 'Song of Thorns',
+    role: 'thorns',
+    color: '#84a56e',
+    castTime: CONFIG.songs.castTime,
+    duration: CONFIG.songs.duration,
+    radius: 0,
+    // Retaliation: every blow that lands on the bard answers the attacker.
+    // 12 base arcane sits between the bow's 10 an arrow and the threnody's 14 a tick.
+    effects: { thorns: { base: 12, type: 'arcane' } },
+    hint: 'A briar wreath coils around you. Every blow that lands on you takes 12 arcane damage in return.',
+  },
 ];
 
 // Keys belong to bar slots, not songs: systems/Loadout.js binds 1–9 and 0 to
@@ -89,6 +102,7 @@ export function resolveSong(def, stats = {}) {
     enemySpeedMult: 1,
     pacify: null,
     bow: null,
+    thorns: null,
   };
 
   if (def.effects.moveSpeedMult) {
@@ -110,6 +124,9 @@ export function resolveSong(def, stats = {}) {
   }
   if (def.effects.bow) {
     resolved.bow = { ...def.effects.bow, base: def.effects.bow.base * p };
+  }
+  if (def.effects.thorns) {
+    resolved.thorns = { ...def.effects.thorns, base: def.effects.thorns.base * p };
   }
   return resolved;
 }

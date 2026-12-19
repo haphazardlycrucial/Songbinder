@@ -2,19 +2,51 @@
  * Props — procedural forest dressing: pines, broadleaf, dead trees, boulders,
  * ferns, grass tufts and the standing-stone shrine at the spawn clearing.
  * Everything merges into three draw calls, and trunks register colliders.
+ *
+ * Seasonal life is carried in vertex attributes (see render/SeasonShaders.js):
+ * trunks and dead wood stay baked, pines use the evergreen palette (with snow
+ * on upward faces in winter), broadleaf crowns pick a species palette and
+ * shrink to bare branches as winter rises, and ground cover changes colour and
+ * dies back with the cold. The meshes themselves never rebuild.
  */
 import * as THREE from 'three';
+import { CONFIG } from '../core/Config.js';
 import { boulderGeometry, flatten, merge, paint, place } from '../render/GeoUtils.js';
 import { makeRng, rngRange, TAU } from '../core/MathUtils.js';
+import { FOLIAGE_INDEX } from '../systems/SeasonData.js';
+import {
+  createFoliageUniforms,
+  createSeasonalFoliageMaterial,
+  createSeasonalFoliageDepthMaterial,
+} from '../render/SeasonShaders.js';
 
 const TRUNK = new THREE.Color('#5b4632');
-const PINE_DARK = new THREE.Color('#2f4a34');
-const PINE_LIGHT = new THREE.Color('#3d5b3b');
-const LEAF_A = new THREE.Color('#4e6b31');
-const LEAF_B = new THREE.Color('#647d35');
 const DEAD_WOOD = new THREE.Color('#6b6156');
 const ROCK_COL = new THREE.Color('#6f6b60');
-const FERN_COL = new THREE.Color('#4d6a34');
+const WHITE = new THREE.Color('#ffffff');
+
+/* ---- Seasonal vertex attributes ---------------------------------------- */
+
+function seasonAttrs(geo, palette = 0, tint = 0, dormant = 0) {
+  const count = geo.attributes.position.count;
+  geo.setAttribute('aPalette', new THREE.BufferAttribute(new Float32Array(count).fill(palette), 1));
+  geo.setAttribute('aTint', new THREE.BufferAttribute(new Float32Array(count).fill(tint), 1));
+  geo.setAttribute('aDormant', new THREE.BufferAttribute(new Float32Array(count).fill(dormant), 1));
+  geo.setAttribute('aPivot', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+  return geo;
+}
+
+/** Point every shrinkable vertex at one world pivot (crown centre or base). */
+function setPivot(geo, x, y, z) {
+  const pivot = geo.attributes.aPivot;
+  const dormant = geo.attributes.aDormant;
+  for (let i = 0; i < dormant.count; i++) {
+    if (dormant.getX(i) > 0.001) pivot.setXYZ(i, x, y, z);
+  }
+  pivot.needsUpdate = true;
+}
+
+/* ---- Tree and cover builders ------------------------------------------- */
 
 function pineGeo(rng) {
   const parts = [];
@@ -23,6 +55,7 @@ function pineGeo(rng) {
   const trunk = flatten(new THREE.CylinderGeometry(0.18, 0.36, trunkH, 5));
   place(trunk, { y: trunkH * 0.5 });
   paint(trunk, TRUNK, rng, 0.12);
+  seasonAttrs(trunk, 0, 0, 0);
   parts.push(trunk);
 
   const tiers = 3;
@@ -31,13 +64,16 @@ function pineGeo(rng) {
   for (let i = 0; i < tiers; i++) {
     const t = i / tiers;
     const r = baseR * (1 - t * 0.5);
-    const ch = foliage / tiers * 1.7;
+    const ch = (foliage / tiers) * 1.7;
     const cone = flatten(new THREE.ConeGeometry(r, ch, 6));
     place(cone, {
       y: trunkH + t * foliage * 0.72 + ch * 0.5,
       ry: rng() * TAU,
     });
-    paint(cone, PINE_DARK.clone().lerp(PINE_LIGHT, t * 0.7 + rngRange(rng, -0.1, 0.1)), rng, 0.1);
+    // White vertex colours keep only the facet jitter; the shader supplies
+    // the seasonal evergreen colour and the winter snow cap on top faces.
+    paint(cone, WHITE, rng, 0.1);
+    seasonAttrs(cone, FOLIAGE_INDEX.pine, 1, 0);
     parts.push(cone);
   }
   return merge(parts);
@@ -50,24 +86,53 @@ function broadleafGeo(rng) {
   const trunk = flatten(new THREE.CylinderGeometry(0.22, 0.42, trunkH, 5));
   place(trunk, { y: trunkH * 0.5 });
   paint(trunk, TRUNK, rng, 0.12);
+  seasonAttrs(trunk, 0, 0, 0);
   parts.push(trunk);
 
+  // Bare limbs, always present under the leaves. Winter shows them when the
+  // crown shrinks away; a little peeks through the canopy the rest of the year.
+  const limbCount = 2 + Math.floor(rng() * 2);
+  for (let i = 0; i < limbCount; i++) {
+    const a = rng() * TAU;
+    const len = rngRange(rng, 1.2, 2.1);
+    const limb = flatten(new THREE.CylinderGeometry(0.035, 0.085, len, 4));
+    place(limb, {
+      x: Math.cos(a) * len * 0.24,
+      y: trunkH * 0.94 + len * 0.28 + i * 0.16,
+      z: Math.sin(a) * len * 0.24,
+      rz: Math.cos(a) * rngRange(rng, 0.45, 0.85),
+      rx: -Math.sin(a) * rngRange(rng, 0.45, 0.85),
+      ry: rng() * TAU,
+    });
+    paint(limb, TRUNK, rng, 0.12);
+    seasonAttrs(limb, 0, 0, 0);
+    parts.push(limb);
+  }
+
+  // Four broadleaf looks: maple (red fall), oak (russet), birch/aspen (gold)
+  // and redbud/dogwood (pink spring blossom, russet fall).
+  const roll = rng();
+  const species = roll < 0.3 ? 0 : roll < 0.56 ? 1 : roll < 0.82 ? 2 : 3;
+  const palette = FOLIAGE_INDEX.maple + species; // maple, oak, birch, redbud
   const blobs = 2 + Math.floor(rng() * 2);
   for (let i = 0; i < blobs; i++) {
     const r = rngRange(rng, 1.5, 2.4);
     const blob = flatten(new THREE.IcosahedronGeometry(r, 0));
+    const y = trunkH + rngRange(rng, 0.2, 1.6);
     place(blob, {
       x: rngRange(rng, -1.2, 1.2),
-      y: trunkH + rngRange(rng, 0.2, 1.6),
+      y,
       z: rngRange(rng, -1.2, 1.2),
       ry: rng() * TAU,
       sx: rngRange(rng, 0.85, 1.2),
       sy: rngRange(rng, 0.7, 1.0),
     });
-    paint(blob, LEAF_A.clone().lerp(LEAF_B, rng()), rng, 0.11);
+    paint(blob, WHITE, rng, 0.11);
+    // 0.94 means the crown collapses almost to the crown centre at full winter.
+    seasonAttrs(blob, palette, 1, 0.94);
     parts.push(blob);
   }
-  return merge(parts);
+  return { geo: merge(parts), crownY: trunkH + 1.0 };
 }
 
 function deadTreeGeo(rng) {
@@ -76,6 +141,7 @@ function deadTreeGeo(rng) {
   const trunk = flatten(new THREE.CylinderGeometry(0.14, 0.34, h, 5));
   place(trunk, { y: h * 0.5, rz: rngRange(rng, -0.08, 0.08) });
   paint(trunk, DEAD_WOOD, rng, 0.14);
+  seasonAttrs(trunk, 0, 0, 0);
   parts.push(trunk);
 
   for (let i = 0; i < 3; i++) {
@@ -90,6 +156,7 @@ function deadTreeGeo(rng) {
       rx: -Math.sin(a) * rngRange(rng, 0.5, 1.0),
     });
     paint(branch, DEAD_WOOD, rng, 0.14);
+    seasonAttrs(branch, 0, 0, 0);
     parts.push(branch);
   }
   return merge(parts);
@@ -108,13 +175,14 @@ function bushGeo(rng) {
       ry: rng() * TAU,
       sy: 0.8,
     });
-    paint(blob, LEAF_A.clone().lerp(LEAF_B, 0.3 + rng() * 0.5), rng, 0.12);
+    paint(blob, WHITE, rng, 0.12);
+    seasonAttrs(blob, FOLIAGE_INDEX.bush, 1, 0.28);
     parts.push(blob);
   }
   return merge(parts);
 }
 
-function fanGeo(rng, blades, lenMin, lenMax, color, droop) {
+function fanGeo(rng, blades, lenMin, lenMax, palette, dormant, droop) {
   const verts = [];
   for (let i = 0; i < blades; i++) {
     const a = (i / blades) * TAU + rng() * 0.6;
@@ -129,7 +197,9 @@ function fanGeo(rng, blades, lenMin, lenMax, color, droop) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
   geo.computeVertexNormals();
-  return paint(geo, color, rng, 0.16);
+  paint(geo, WHITE, rng, 0.16);
+  seasonAttrs(geo, palette, 1, dormant);
+  return geo;
 }
 
 /** Coarse spatial hash so props do not interpenetrate. */
@@ -171,14 +241,51 @@ export function buildProps(data, terrain, collision, lighting) {
   group.name = 'props';
   const spacing = new Spacing(6);
 
+  // Props are merged into 140 m chunks, not one mesh for the whole vale: the
+  // camera culls the chunks behind it, and the shadow pass only draws the few
+  // chunks under the 42 m shadow box instead of every tree in the world.
+  const CHUNK = 140;
+  const chunkKey = (x, z) => `${Math.floor((x + 1200) / CHUNK)},${Math.floor((z + 1200) / CHUNK)}`;
   const treeGeos = [];
   const rockGeos = [];
   const coverGeos = [];
+  // Trees that carry a hollow. Critters reads these for squirrel homes.
+  const treeSpots = [];
+
+  // Shared seasonal materials: one palette uniform feeds all tree and cover
+  // chunks, and the depth material shrinks winter shadows with the leaves.
+  const foliageUniforms = createFoliageUniforms();
+  const treeMat = createSeasonalFoliageMaterial(foliageUniforms, { side: THREE.FrontSide });
+  const treeDepthMat = createSeasonalFoliageDepthMaterial(foliageUniforms);
+  const coverMat = createSeasonalFoliageMaterial(foliageUniforms, { side: THREE.DoubleSide });
+  const rockMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+
+  const addChunked = (list, material, castShadow, name, depthMaterial = null) => {
+    const byChunk = new Map();
+    for (const item of list) {
+      const k = chunkKey(item.x, item.z);
+      let bucket = byChunk.get(k);
+      if (!bucket) {
+        bucket = [];
+        byChunk.set(k, bucket);
+      }
+      bucket.push(item.geo);
+    }
+    for (const geos of byChunk.values()) {
+      const mesh = new THREE.Mesh(merge(geos), material);
+      mesh.castShadow = castShadow;
+      mesh.receiveShadow = true;
+      mesh.name = name;
+      if (depthMaterial) mesh.customDepthMaterial = depthMaterial;
+      group.add(mesh);
+    }
+  };
 
   const cave = data.cave;
   const spawn = data.spawn;
   const camp = data.camp;
   const bunk = camp.bunkhouse;
+  const tribes = data.tribes ?? [data.tribe];
   const edge = data.radius - 4;
 
   const range = data.training;
@@ -191,6 +298,33 @@ export function buildProps(data, terrain, collision, lighting) {
     if (Math.hypot(x - spawn.x, z - spawn.z) < minSpawn) return false;
     if (Math.hypot(x - camp.x, z - camp.z) < camp.radius + minCamp) return false;
     if (bunk && Math.hypot(x - bunk.x, z - bunk.z) < (bunk.clear ?? 8)) return false;
+    for (const tribe of tribes) {
+      if (Math.hypot(x - tribe.x, z - tribe.z) < tribe.radius + tribe.clearing) return false;
+    }
+    // The rune boulders own their ground: no tree may grow through one.
+    for (const rock of data.glyphRocks ?? []) {
+      const r = CONFIG.glyphRocks.sizes[rock.size] ?? CONFIG.glyphRocks.sizes.medium;
+      if (Math.hypot(x - rock.x, z - rock.z) < r + 3) return false;
+    }
+    // Human villages keep their whole cleared ring free of forest.
+    for (const village of data.villages ?? []) {
+      if (Math.hypot(x - village.x, z - village.z) < (village.clear ?? 30)) return false;
+    }
+    // The kingdom and its road keep their ground free of forest.
+    if (data.kingdom && Math.hypot(x - data.kingdom.x, z - data.kingdom.z) < data.kingdom.blendRadius) return false;
+    if (terrain.roadDistance(x, z) < 3.4) return false;
+    // A farm needs open ground for its yard, field and buildings.
+    for (const farm of data.farms ?? []) {
+      if (Math.hypot(x - farm.x, z - farm.z) < (farm.clear ?? CONFIG.farm.clear)) return false;
+    }
+    // Resource sites keep their yards clear, and nothing roots in a lake.
+    for (const site of data.resourceSites ?? []) {
+      const clear = site.clear ?? CONFIG.resourceSite.kinds[site.kind]?.clear ?? 16;
+      if (Math.hypot(x - site.x, z - site.z) < clear + 2) return false;
+    }
+    for (const lake of data.lakes ?? []) {
+      if (Math.hypot(x - lake.x, z - lake.z) < lake.r + 6) return false;
+    }
     if (terrain.pathDistance(x, z) < minPath) return false;
     return true;
   };
@@ -212,26 +346,62 @@ export function buildProps(data, terrain, collision, lighting) {
     }
   };
 
-  const addTree = (geo, x, z, scale, trunkRadius) => {
+  const addTree = (geo, x, z, scale, trunkRadius, crownY = null) => {
     const y = terrain.heightAt(x, z);
     place(geo, { x, y, z, ry: rng() * TAU, sx: scale, sy: scale, sz: scale });
-    treeGeos.push(geo);
+    if (crownY != null) setPivot(geo, x, y + crownY * scale, z);
+    treeGeos.push({ geo, x, z });
     collision.addCircle(x, z, trunkRadius * scale, 'tree');
+
+    // One tree in eight wears a dark knot: a squirrel door in the trunk.
+    if (rng() < 0.12) {
+      const a = rng() * TAU;
+      const r = trunkRadius * scale * 0.8;
+      const hole = flatten(new THREE.CylinderGeometry(0.1, 0.1, 0.06, 6));
+      place(hole, {
+        x: x + Math.sin(a) * r,
+        y: y + 1.35 * scale,
+        z: z + Math.cos(a) * r,
+        rx: Math.PI / 2,
+        ry: a,
+      });
+      paint(hole, new THREE.Color('#241a12'), rng, 0.05);
+      seasonAttrs(hole, 0, 0, 0);
+      treeGeos.push({ geo: hole, x, z });
+      treeSpots.push({ x, z, y });
+    }
   };
 
   // Forest.
-  scatter(data.props.pines, 4.2, (x, z) => {
-    addTree(pineGeo(rng), x, z, rngRange(rng, 0.8, 1.35), 0.4);
-  }, { minCamp: 7 });
-  scatter(data.props.broadleaf, 5.0, (x, z) => {
-    addTree(broadleafGeo(rng), x, z, rngRange(rng, 0.85, 1.2), 0.45);
-  }, { minCamp: 7 });
-  scatter(data.props.deadTrees, 6.5, (x, z) => {
-    addTree(deadTreeGeo(rng), x, z, rngRange(rng, 0.85, 1.25), 0.3);
-  }, { minCave: 4 });
+  scatter(
+    data.props.pines,
+    4.2,
+    (x, z) => {
+      addTree(pineGeo(rng), x, z, rngRange(rng, 0.8, 1.35), 0.4);
+    },
+    { minCamp: 7 }
+  );
+  scatter(
+    data.props.broadleaf,
+    5.0,
+    (x, z) => {
+      const tree = broadleafGeo(rng);
+      addTree(tree.geo, x, z, rngRange(rng, 0.85, 1.2), 0.45, tree.crownY);
+    },
+    { minCamp: 7 }
+  );
+  scatter(
+    data.props.deadTrees,
+    6.5,
+    (x, z) => {
+      addTree(deadTreeGeo(rng), x, z, rngRange(rng, 0.85, 1.25), 0.3);
+    },
+    { minCave: 4 }
+  );
 
-  // Treeline wall: hides the world edge behind fog.
-  for (let i = 0; i < 150; i++) {
+  // Treeline wall: hides the world edge behind fog. The ring is four times
+  // as long as the old one, so it takes four times the trees to stay a wall.
+  for (let i = 0; i < 600; i++) {
     const a = rng() * TAU;
     const r = rngRange(rng, edge - 16, edge - 1);
     const x = Math.cos(a) * r;
@@ -242,61 +412,76 @@ export function buildProps(data, terrain, collision, lighting) {
   }
 
   // Boulders.
-  scatter(data.props.boulders, 7.0, (x, z) => {
-    const rad = rngRange(rng, 0.6, 2.3);
-    const geo = flatten(boulderGeometry(rad, rng() > 0.65 ? 1 : 0, rng, 0.42));
-    const y = terrain.heightAt(x, z);
-    place(geo, { x, y: y + rad * 0.42, z, ry: rng() * TAU, sy: rngRange(rng, 0.7, 1.1) });
-    paint(geo, ROCK_COL.clone().lerp(new THREE.Color('#7f8068'), rng()), rng, 0.13);
-    rockGeos.push(geo);
-    if (rad > 0.9) collision.addCircle(x, z, rad * 0.82, 'boulder');
-  }, { minPath: 3 });
-
-  // Bushes and ground cover.
-  scatter(data.props.bushes, 3.4, (x, z) => {
-    const geo = bushGeo(rng);
-    place(geo, { x, y: terrain.heightAt(x, z), z, ry: rng() * TAU, sx: rngRange(rng, 0.8, 1.5) });
-    coverGeos.push(geo);
-  }, { minPath: 2.5, minSpawn: 9 });
-
-  scatter(data.props.ferns, 1.9, (x, z) => {
-    const geo = fanGeo(rng, 7, 0.7, 1.35, FERN_COL, 0.55);
-    place(geo, { x, y: terrain.heightAt(x, z) + 0.02, z, ry: rng() * TAU, sx: rngRange(rng, 0.8, 1.4) });
-    coverGeos.push(geo);
-  }, { minPath: 2.2, minSpawn: 5, minCave: 6 });
-
-  scatter(data.props.tufts, 1.2, (x, z) => {
-    const geo = fanGeo(rng, 5, 0.32, 0.72, new THREE.Color('#6f8a45'), 0.75);
-    place(geo, { x, y: terrain.heightAt(x, z) + 0.02, z, ry: rng() * TAU, sx: rngRange(rng, 0.7, 1.3) });
-    coverGeos.push(geo);
-  }, { minPath: 1.4, minSpawn: 3, minCave: 4 });
-
-  const treeMesh = new THREE.Mesh(
-    merge(treeGeos),
-    new THREE.MeshLambertMaterial({ vertexColors: true })
+  scatter(
+    data.props.boulders,
+    7.0,
+    (x, z) => {
+      const rad = rngRange(rng, 0.6, 2.3);
+      const geo = flatten(boulderGeometry(rad, rng() > 0.65 ? 1 : 0, rng, 0.42));
+      const y = terrain.heightAt(x, z);
+      place(geo, { x, y: y + rad * 0.42, z, ry: rng() * TAU, sy: rngRange(rng, 0.7, 1.1) });
+      paint(geo, ROCK_COL.clone().lerp(new THREE.Color('#7f8068'), rng()), rng, 0.13);
+      rockGeos.push({ geo, x, z });
+      if (rad > 0.9) collision.addCircle(x, z, rad * 0.82, 'boulder');
+    },
+    { minPath: 3 }
   );
-  treeMesh.castShadow = true;
-  treeMesh.receiveShadow = true;
-  treeMesh.name = 'trees';
-  group.add(treeMesh);
 
-  const rockMesh = new THREE.Mesh(
-    merge(rockGeos),
-    new THREE.MeshLambertMaterial({ vertexColors: true })
+  // Bushes and ground cover. Each geo shrinks toward its own base in winter.
+  scatter(
+    data.props.bushes,
+    3.4,
+    (x, z) => {
+      const geo = bushGeo(rng);
+      const y = terrain.heightAt(x, z);
+      place(geo, { x, y, z, ry: rng() * TAU, sx: rngRange(rng, 0.8, 1.5) });
+      setPivot(geo, x, y + 0.05, z);
+      coverGeos.push({ geo, x, z });
+    },
+    { minPath: 2.5, minSpawn: 9 }
   );
-  rockMesh.castShadow = true;
-  rockMesh.receiveShadow = true;
-  group.add(rockMesh);
 
-  const coverMesh = new THREE.Mesh(
-    merge(coverGeos),
-    new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
+  scatter(
+    data.props.ferns,
+    1.9,
+    (x, z) => {
+      const y = terrain.heightAt(x, z);
+      const geo = fanGeo(rng, 7, 0.7, 1.35, FOLIAGE_INDEX.fern, 0.82, 0.55);
+      place(geo, { x, y: y + 0.02, z, ry: rng() * TAU, sx: rngRange(rng, 0.8, 1.4) });
+      setPivot(geo, x, y + 0.02, z);
+      coverGeos.push({ geo, x, z });
+    },
+    { minPath: 2.2, minSpawn: 5, minCave: 6 }
   );
-  coverMesh.receiveShadow = true;
-  group.add(coverMesh);
+
+  scatter(
+    data.props.tufts,
+    1.2,
+    (x, z) => {
+      const y = terrain.heightAt(x, z);
+      const geo = fanGeo(rng, 5, 0.32, 0.72, FOLIAGE_INDEX.tuft, 0.62, 0.75);
+      place(geo, { x, y: y + 0.02, z, ry: rng() * TAU, sx: rngRange(rng, 0.7, 1.3) });
+      setPivot(geo, x, y + 0.02, z);
+      coverGeos.push({ geo, x, z });
+    },
+    { minPath: 1.4, minSpawn: 3, minCave: 4 }
+  );
+
+  addChunked(treeGeos, treeMat, true, 'trees', treeDepthMat);
+  addChunked(rockGeos, rockMat, true, 'rocks');
+  addChunked(coverGeos, coverMat, false, 'cover');
 
   group.add(buildShrine(data, terrain, collision, lighting, rng));
-  return { group };
+  return {
+    group,
+    treeSpots,
+    foliage: {
+      uniforms: foliageUniforms,
+      treeMat,
+      depthMat: treeDepthMat,
+      coverMat,
+    },
+  };
 }
 
 /** Standing stones around the spawn clearing — a landmark to run home to. */

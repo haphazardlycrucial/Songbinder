@@ -1,6 +1,8 @@
 import './ui/styles.css';
 import './ui/sheet.css';
 import './ui/songbook.css';
+import './ui/ledger.css';
+import './ui/events.css';
 import { Game } from './core/Game.js';
 
 const container = document.getElementById('app');

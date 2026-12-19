@@ -10,10 +10,11 @@ import * as THREE from 'three';
 import { CONFIG } from '../core/Config.js';
 
 export class Targeting {
-  constructor(camera, world, enemyManager, input) {
+  constructor(camera, world, enemyManager, input, critters = null) {
     this.camera = camera;
     this.world = world;
     this.enemies = enemyManager;
+    this.critters = critters;
     this.input = input;
 
     this.target = null;
@@ -30,14 +31,14 @@ export class Targeting {
   update() {
     this.hovered = this.pick(this.input.pointer.nx, this.input.pointer.ny);
 
-    if (this.target && (this.target.dead || !this.enemies.enemies.includes(this.target))) {
-      this.target = null;
-    }
+    if (!this.isValidTarget(this.target)) this.target = null;
 
     for (const enemy of this.enemies.enemies) {
       enemy.setSelected(enemy === this.target);
       enemy.setHovered(enemy === this.hovered && enemy !== this.target);
     }
+    this.critters?.setSelected(this.target?.kind === 'critter' ? this.target : null);
+    this.critters?.setHovered(this.hovered?.kind === 'critter' ? this.hovered : null);
 
     this.updateCursor(this.hovered ? 'pointer' : '');
   }
@@ -54,27 +55,42 @@ export class Targeting {
     this.target = enemy;
   }
 
-  /** Q — the closest living mob, no cursor needed. Null clears the target. */
+  /** Everything alive the player may choose: mobs, then nearby critters. */
+  selectables() {
+    const list = [];
+    for (const enemy of this.enemies.enemies) if (!enemy.dead) list.push(enemy);
+    for (const c of this.critters?.list ?? []) if (c.visible && !c.dead) list.push(c);
+    return list;
+  }
+
+  isValidTarget(target) {
+    if (!target || target.dead) return false;
+    if (target.kind === 'critter') {
+      return !!this.critters && this.critters.list.includes(target) && target.visible;
+    }
+    return this.enemies.enemies.includes(target);
+  }
+
+  /** Q — the closest living thing, no cursor needed. Null clears the target. */
   selectNearest(player) {
     let best = null;
     let bestDistance = Infinity;
-    for (const enemy of this.enemies.enemies) {
-      if (enemy.dead) continue;
-      const d = this.distanceTo(enemy, player);
+    for (const candidate of this.selectables()) {
+      const d = this.distanceTo(candidate, player);
       if (d > CONFIG.targeting.maxDistance) continue;
       if (d < bestDistance) {
         bestDistance = d;
-        best = enemy;
+        best = candidate;
       }
     }
     this.select(best);
     return best;
   }
 
-  /** Tab — the next living mob, nearest first, wrapping round at the end. */
+  /** Tab — the next living thing, nearest first, wrapping round at the end. */
   cycle(player) {
-    const living = this.enemies.enemies
-      .filter((enemy) => !enemy.dead && this.distanceTo(enemy, player) <= CONFIG.targeting.maxDistance)
+    const living = this.selectables()
+      .filter((candidate) => this.distanceTo(candidate, player) <= CONFIG.targeting.maxDistance)
       .sort((a, b) => this.distanceTo(a, player) - this.distanceTo(b, player));
     if (!living.length) {
       this.select(null);
@@ -86,8 +102,8 @@ export class Targeting {
     return next;
   }
 
-  distanceTo(enemy, player) {
-    return Math.hypot(enemy.position.x - player.position.x, enemy.position.z - player.position.z);
+  distanceTo(target, player) {
+    return Math.hypot(target.position.x - player.position.x, target.position.z - player.position.z);
   }
 
   pick(nx, ny) {
@@ -98,23 +114,25 @@ export class Targeting {
 
     let best = null;
     let bestDistance = Infinity;
-    for (const enemy of this.enemies.enemies) {
-      if (enemy.dead) continue;
-      const h = enemy.model.height;
-      this.center.set(enemy.position.x, enemy.position.y + h * 0.5, enemy.position.z);
+    const consider = (candidate) => {
+      const h = candidate.height ?? candidate.model?.height ?? 0.5;
+      const baseY = candidate.position.y ?? candidate.y ?? 0;
+      this.center.set(candidate.position.x, baseY + h * 0.5, candidate.position.z);
       this.sphere.set(
         this.center,
-        Math.max(h * 0.5, enemy.radius * 1.4) * CONFIG.targeting.pickScale
+        Math.max(h * 0.5, (candidate.radius ?? 0.4) * 1.4) * CONFIG.targeting.pickScale
       );
       const hit = this.raycaster.ray.intersectSphere(this.sphere, this.hitPoint);
-      if (!hit) continue;
+      if (!hit) return;
       const distance = hit.distanceTo(this.camera.position);
-      if (distance > CONFIG.targeting.maxDistance) continue;
+      if (distance > CONFIG.targeting.maxDistance) return;
       if (distance < bestDistance) {
         bestDistance = distance;
-        best = enemy;
+        best = candidate;
       }
-    }
+    };
+    for (const enemy of this.enemies.enemies) if (!enemy.dead) consider(enemy);
+    for (const c of this.critters?.list ?? []) if (c.visible && !c.dead) consider(c);
     return best;
   }
 

@@ -37,9 +37,13 @@ export function createPlayerModel() {
 
     const shin = joint(thigh, { y: -0.44 });
     shin.add(part(cyl(0.072, 0.06, 0.4, 6), SKIN_SHADE, { y: -0.2 }));
-    shin.add(part(box(0.14, 0.16, 0.24), BOOT, { y: -0.43, z: 0.04 }));
-    shin.add(part(box(0.15, 0.07, 0.1), LEATHER, { y: -0.36, z: 0.03 }));
-    legs.push({ thigh, shin, side });
+
+    // The ankle is its own joint, so the boot can stay level while the leg
+    // swings. Its sole sits on the ground in the rest pose and never digs in.
+    const foot = joint(shin, { y: -0.4 });
+    foot.add(part(box(0.14, 0.16, 0.24), BOOT, { y: 0.01, z: 0.04 }));
+    foot.add(part(box(0.15, 0.07, 0.1), LEATHER, { y: 0.08, z: 0.03 }));
+    legs.push({ thigh, shin, foot, side });
   }
 
   // ---- Skirt ------------------------------------------------------------
@@ -115,44 +119,53 @@ export function createPlayerModel() {
   // ---- Animation --------------------------------------------------------
   let phase = 0;
   let t = 0;
+  let speedSmooth = 0;
 
   function setAnim(dt, s = {}) {
     t += dt;
     const speed = clamp(s.speedRatio ?? 0, 0, 1.8);
-    const rate = 4.2 + speed * 8.2;
+    // Ease the speed that drives the cycle, so a change of pace never jumps
+    // the stride or the swing rate.
+    speedSmooth += (speed - speedSmooth) * (1 - Math.exp(-9 * dt));
+    const rate = 4.2 + speedSmooth * 8.2;
     phase += dt * rate;
-    const amp = clamp(speed, 0, 1) * 0.82;
+    const amp = clamp(speedSmooth, 0, 1) * 0.82;
     const swing = Math.sin(phase);
     const swing2 = Math.cos(phase);
 
-    // Legs and knees.
+    // Legs and knees. The knee folds as the leg comes through behind her and
+    // straightens for the plant; bending it while the leg is ahead reads as a
+    // march. The ankle counters the whole leg so the sole stays level.
     legs.forEach((leg, i) => {
       const dir = i === 0 ? 1 : -1;
       const sw = swing * dir;
       leg.thigh.rotation.x = -sw * amp;
-      leg.shin.rotation.x = Math.max(0, sw) * amp * 1.35 + 0.04;
+      leg.shin.rotation.x = Math.max(0, -sw) * amp * 1.15 + 0.04;
       leg.thigh.rotation.z = leg.side * 0.03;
+      leg.foot.rotation.x = -(leg.thigh.rotation.x + leg.shin.rotation.x);
     });
 
-    // Arms counter-swing.
+    // Arms counter-swing. Elbows bend forward only, most when the arm is
+    // ahead, so the hands lead the swing instead of trailing behind it.
     arms.forEach((arm, i) => {
       const dir = i === 0 ? -1 : 1;
       arm.shoulder.rotation.x = -swing * dir * amp * 0.7;
-      arm.shoulder.rotation.z = arm.side * (0.09 + speed * 0.05);
-      arm.elbow.rotation.x = 0.18 + Math.max(0, swing * dir) * amp * 0.6;
+      arm.shoulder.rotation.z = arm.side * (0.09 + speedSmooth * 0.05);
+      const ahead = Math.max(0, swing * dir);
+      arm.elbow.rotation.x = -0.18 - ahead * amp * 0.6;
     });
 
-    let bodyY = Math.abs(swing) * 0.055 * amp;
+    let bodyY = Math.abs(swing) * 0.03 * amp;
     body.position.y = bodyY;
-    torso.rotation.x = 0.11 * speed;
+    torso.rotation.x = 0.11 * speedSmooth;
     torso.rotation.z = swing2 * 0.018 * amp;
     hips.rotation.y = swing * 0.09 * amp;
 
-    skirt.rotation.x = -0.07 * speed + Math.abs(swing) * 0.05 * amp;
+    skirt.rotation.x = -0.07 * speedSmooth + Math.abs(swing) * 0.05 * amp;
     skirt.rotation.z = -swing2 * 0.05 * amp;
     skirt.rotation.y = -swing * 0.06 * amp;
 
-    hairPivot.rotation.x = 0.16 + speed * 0.28 + swing * 0.05 * amp;
+    hairPivot.rotation.x = 0.16 + speedSmooth * 0.28 + swing * 0.05 * amp;
     hairPivot.rotation.z = swing2 * 0.08 * amp;
 
     if (s.singing) {
@@ -161,10 +174,10 @@ export function createPlayerModel() {
       const strum2 = Math.sin(t * 3.8);
       arms[0].shoulder.rotation.x = -0.95 + strum * 0.2;
       arms[0].shoulder.rotation.z = -0.42;
-      arms[0].elbow.rotation.x = 0.85 + strum * 0.2;
+      arms[0].elbow.rotation.x = -0.85 - strum * 0.2;
       arms[1].shoulder.rotation.x = -0.6 - strum * 0.12;
       arms[1].shoulder.rotation.z = 0.5;
-      arms[1].elbow.rotation.x = 1.05;
+      arms[1].elbow.rotation.x = -1.05;
       torso.rotation.z = strum2 * 0.05;
       head.rotation.z = -strum2 * 0.04;
       head.rotation.x = -0.04;
@@ -182,6 +195,7 @@ export function createPlayerModel() {
       arms.forEach((a) => {
         a.shoulder.rotation.x = -0.4;
         a.shoulder.rotation.z = a.side * 0.6;
+        a.elbow.rotation.x = -0.5;
       });
     } else {
       body.rotation.x = 0;
@@ -192,6 +206,9 @@ export function createPlayerModel() {
       legs[1].thigh.rotation.x = 0.25;
       legs[0].shin.rotation.x = 0.7;
       legs[1].shin.rotation.x = 0.15;
+      legs.forEach((leg) => {
+        leg.foot.rotation.x = -(leg.thigh.rotation.x + leg.shin.rotation.x);
+      });
     }
 
     return bodyY;

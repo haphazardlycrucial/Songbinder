@@ -4,14 +4,7 @@
  * numbers, spends points and shows the tooltips.
  */
 import { CONFIG } from '../core/Config.js';
-import {
-  BASE_STAT,
-  DERIVED,
-  FREE_POINTS,
-  PRIMARIES,
-  createPrimaries,
-  pointsSpent,
-} from '../systems/StatData.js';
+import { BASE_STAT, DERIVED, PRIMARIES, createPrimaries, pointsSpent } from '../systems/StatData.js';
 
 export class CharacterSheet {
   constructor(container, game) {
@@ -25,11 +18,11 @@ export class CharacterSheet {
         <div class="sheet-head">
           <div>
             <h1>${CONFIG.player.name}</h1>
-            <p class="sheet-sub">songbinder · attributes</p>
+            <p class="sheet-sub">songbinder · level <b class="cs-level">${this.player.level}</b></p>
           </div>
-          <div class="sheet-points"><b class="cs-points">${FREE_POINTS}</b><span>points unspent</span></div>
+          <div class="sheet-points"><b class="cs-points">${this.player.pointBudget}</b><span>points unspent</span></div>
         </div>
-        <p class="sheet-note">Spend points on the six attributes. Every point above 10 changes the derived numbers on the right.</p>
+        <p class="sheet-note">Spend points on the six attributes. Every point above 10 changes the derived numbers on the right. Each level grants one more point.</p>
         <div class="sheet-cols">
           <section>
             <h2>Attributes</h2>
@@ -124,7 +117,7 @@ export class CharacterSheet {
     const next = { ...this.player.primaries };
     const value = (next[id] ?? BASE_STAT) + delta;
     if (value < BASE_STAT) return;
-    if (delta > 0 && pointsSpent(this.player.primaries) >= FREE_POINTS) return;
+    if (delta > 0 && pointsSpent(this.player.primaries) >= this.player.pointBudget) return;
     next[id] = value;
     this.player.setPrimaries(next);
     this.render();
@@ -161,10 +154,12 @@ export class CharacterSheet {
   render() {
     const p = this.player.primaries;
     const d = this.player.derived;
-    const left = FREE_POINTS - pointsSpent(p);
+    const left = this.player.pointBudget - pointsSpent(p);
 
     this.pointsEl.textContent = String(left);
     this.root.querySelector('.sheet-points span').textContent = left === 1 ? 'point unspent' : 'points unspent';
+    const levelEl = this.root.querySelector('.cs-level');
+    if (levelEl) levelEl.textContent = String(this.player.level);
 
     for (const stat of PRIMARIES) {
       const row = this.primaryRows.get(stat.id);

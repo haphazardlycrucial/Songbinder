@@ -63,10 +63,12 @@ export class HUD {
         </span>
         <span class="pf-main">
           <span class="pf-head">
+            <span class="pf-level">lv 1</span>
             <span class="pf-name">${CONFIG.player.name}</span>
             <span class="pf-role">songbinder</span>
           </span>
           <span class="pf-hp"><i class="pf-hp-fill"></i></span>
+          <span class="pf-xp" title="experience"><i class="pf-xp-fill"></i></span>
           <span class="pf-foot">
             <span class="pf-hp-num">${CONFIG.player.vitalityMax}</span>
             <span class="pf-hp-max">/ ${CONFIG.player.vitalityMax}</span>
@@ -78,14 +80,23 @@ export class HUD {
             <span class="pf-speed-unit">mph</span>
           </span>
           <span class="pf-clock">
-            <span class="pf-clock-label">time</span>
-            <span class="pf-clock-num">Day 1 · 7:30 AM</span>
+            <span class="pf-clock-label">Spring</span>
+            <span class="pf-clock-num">Wk 1 · 7:30 AM</span>
           </span>
         </span>
       </div>
 
         <div class="hud-top">
           <span class="place-name">${world.data.zone}</span>
+        </div>
+        <div class="resource-bar" aria-label="Camp resources">
+          <span class="res-chip" data-res="ore" title="Ore from mining camps"><i></i><b>0</b><em>ore</em></span>
+          <span class="res-chip" data-res="pelts" title="Pelts from trapping camps"><i></i><b>0</b><em>pelts</em></span>
+          <span class="res-chip" data-res="meat" title="Smoked meat from smokehouses"><i></i><b>0</b><em>meat</em></span>
+          <span class="res-chip" data-res="fish" title="Fish from fish houses"><i></i><b>0</b><em>fish</em></span>
+          <span class="res-chip" data-gold title="Wren's gold: listeners tip her when a song ends"><i></i><b>0</b><em>gold</em></span>
+          <button class="res-chip res-open" type="button" data-open="ledger" title="Open the Camp Ledger (R)">ledger</button>
+          <button class="res-chip res-open" type="button" data-open="events" title="Open World Events (E)">events</button>
         </div>
       </div>
 
@@ -131,6 +142,25 @@ export class HUD {
     this.pfState = root.querySelector('.pf-state');
     this.pfSpeed = root.querySelector('.pf-speed-num');
     this.pfClock = root.querySelector('.pf-clock-num');
+    this.pfClockLabel = root.querySelector('.pf-clock-label');
+    this.pfLevel = root.querySelector('.pf-level');
+    this.pfXp = root.querySelector('.pf-xp');
+    this.pfXpFill = root.querySelector('.pf-xp-fill');
+    this.resChips = {};
+    for (const chip of root.querySelectorAll('.res-chip[data-res]')) {
+      this.resChips[chip.dataset.res] = { num: chip.querySelector('b'), last: null };
+    }
+    this.goldChip = root.querySelector('.res-chip[data-gold] b');
+    this.lastGold = null;
+    root.querySelectorAll('.res-open').forEach((button) => {
+      button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (button.dataset.open === 'events') this.handlers.onEvents?.();
+        else this.handlers.onLedger?.();
+      });
+    });
+    this.lastLevel = '';
+    this.lastXpFill = '';
     this.lastClock = '';
     this.lastPhase = '';
     this.twistPips = [...root.querySelectorAll('.twist-pips i')];
@@ -154,6 +184,25 @@ export class HUD {
     this.lastCastTime = '';
     this.lastPfState = 'at ease';
     this.lastPfSpeed = '';
+  }
+
+  /** Resource totals under the place name; written only when a number changes. */
+  setResources(resources) {
+    if (!resources?.totals) return;
+    for (const [kind, chip] of Object.entries(this.resChips)) {
+      const value = resources.totals[kind] ?? 0;
+      if (value === chip.last) continue;
+      chip.last = value;
+      chip.num.textContent = value;
+    }
+  }
+
+  /** Wren's purse in the gold economy; written only when it changes. */
+  setGold(value) {
+    const n = Math.round((value ?? 0) * 10) / 10;
+    if (n === this.lastGold) return;
+    this.lastGold = n;
+    if (this.goldChip) this.goldChip.textContent = Number.isInteger(n) ? String(n) : n.toFixed(1);
   }
 
   /**
@@ -236,14 +285,24 @@ export class HUD {
     this.bus.on('song:no-target', (e) => {
       this.toast(`${e.def.name} needs a target — click a foe first.`, 'warn');
     });
+    this.bus.on('song:not-a-foe', (e) => {
+      this.toast(`${e.target.name} is not a foe.`, 'muted');
+    });
     this.bus.on('song:out-of-range', (e) => {
       this.toast(`${e.target.def.name} is out of reach.`, 'warn');
     });
     this.bus.on('enemy:died', (e) => {
-      this.toast(`${e.enemy.def.name} falls.`, 'muted');
+      const rivalKill = e.meta?.attacker?.kind === 'enemy' || (e.meta?.tags ?? []).includes('camp-war');
+      if (rivalKill) {
+        const killer = e.meta?.attacker?.name ?? 'A rival';
+        this.toast(`${killer} fells ${e.enemy.def.name}.`, 'muted');
+        return;
+      }
+      const xp = e.enemy.xpValue ?? 0;
+      this.toast(xp > 0 ? `${e.enemy.def.name} falls. +${xp} xp` : `${e.enemy.def.name} falls.`, 'muted');
     });
     this.bus.on('damage:dealt', (e) => {
-      if (e.defender.kind === 'enemy') this.spawnFloater(e);
+      if (e.defender.kind === 'enemy' && e.attacker?.kind !== 'enemy') this.spawnFloater(e);
     });
     this.bus.on('player:damage', () => this.flash());
     this.bus.on('player:downed', () => this.flash());
@@ -258,8 +317,15 @@ export class HUD {
     return `${names.length} foes`;
   }
 
-  /** World clock from systems/DayCycle.js; the phase tints the row. */
-  setClock(text, phase) {
+  /**
+   * World clock from systems/DayCycle.js; the phase tints the row. The label
+   * shows the season name so the HUD carries the calendar, not the visuals.
+   */
+  setClock(text, phase, label = null) {
+    if (label != null && label !== this.lastClockLabel) {
+      this.lastClockLabel = label;
+      this.pfClockLabel.textContent = label;
+    }
     if (text !== this.lastClock) {
       this.lastClock = text;
       this.pfClock.textContent = text;
@@ -295,7 +361,8 @@ export class HUD {
       el.className = 'nameplate';
       el.innerHTML = `<span class="np-name"></span><span class="np-hp"><i></i></span><span class="np-tags"></span>`;
       const nameEl = el.querySelector('.np-name');
-      nameEl.textContent = enemy.def.name;
+      // `enemy.name` carries the camp's own title (Ashfang Raider and so on).
+      nameEl.textContent = enemy.name ?? enemy.def.name;
       nameEl.style.color = enemy.def.con;
       this.nameplatesEl.appendChild(el);
       return {
@@ -310,7 +377,7 @@ export class HUD {
     });
   }
 
-  update(snapshot, player, camera, dt, target) {
+  update(snapshot, player, camera, dt, target, progression = null) {
     // Compass strip: heading, cardinals, and the places worth walking to.
     this.compass.update(camera, player);
 
@@ -323,6 +390,27 @@ export class HUD {
     if (this.pfMax.textContent !== max) this.pfMax.textContent = max;
     this.playerFrame.classList.toggle('is-low', pct < 0.32);
     this.playerFrame.classList.toggle('is-downed', player.downed);
+
+    // Level and the bar to the next one. XP is earned, so it is worth a frame
+    // of screen space of its own rather than only a toast at the moment it lands.
+    if (progression) {
+      const level = String(progression.level);
+      if (level !== this.lastLevel) {
+        this.lastLevel = level;
+        this.pfLevel.textContent = `lv ${level}`;
+      }
+      const frac = progression.atMaxLevel
+        ? 1
+        : clamp(progression.xp / Math.max(1, progression.xpToNext), 0, 1);
+      const fill = frac.toFixed(3);
+      if (fill !== this.lastXpFill) {
+        this.lastXpFill = fill;
+        this.pfXpFill.style.transform = `scaleX(${fill})`;
+        this.pfXp.title = progression.atMaxLevel
+          ? `level ${level} · full`
+          : `level ${level} · ${Math.floor(progression.xp)} / ${progression.xpToNext} xp`;
+      }
+    }
     const state = player.downed
       ? 'downed'
       : player.singing
@@ -342,7 +430,7 @@ export class HUD {
     }
 
     // Place name
-    const place = this.world.locationName(player.position.x, player.position.z);
+    const place = this.world.locationName(player.position.x, player.position.z, player.position.y);
     if (place !== this.lastPlace) {
       this.lastPlace = place;
       this.placeName.textContent = place;
@@ -419,16 +507,18 @@ export class HUD {
 
     this.targetEl.classList.remove('is-hidden');
     const hpPct = target.vitalityMax ? target.vitality / target.vitalityMax : 1;
+    const label = target.getLabel();
+    // A dormant foe has no wound to show: hide the bar rather than fill it.
+    this.targetHp.parentElement.style.visibility = label.hideVitality ? 'hidden' : '';
     this.targetHp.style.transform = `scaleX(${clamp(hpPct, 0, 1)})`;
     const distance = Math.hypot(
       target.position.x - player.position.x,
       target.position.z - player.position.z
     );
-    const label = target.getLabel();
     // The mob's real movement, read off the simulation — a slow is visible here.
     const speed = target.animSpeed ?? 0;
     const moving = speed > 0.2;
-    const key = `${target.type}|${Math.round(distance)}|${moving ? Math.round(speed * 10) : 0}|${label.tags.map((t) => t.text).join(',')}`;
+    const key = `${target.type}|${label.hideVitality ? 'x' : 'y'}|${Math.round(distance)}|${moving ? Math.round(speed * 10) : 0}|${label.tags.map((t) => t.text).join(',')}`;
     if (key === this.lastTargetKey) return;
     this.lastTargetKey = key;
 
@@ -436,8 +526,8 @@ export class HUD {
     this.targetName.style.color = label.con;
     const paces = `${Math.round(distance)} paces`;
     this.targetLine.innerHTML = moving
-      ? `${label.level} · ${paces} · <span class="target-speed">${toMph(speed).toFixed(1)} mph</span>`
-      : `${label.level} · ${paces}`;
+      ? `${label.rank} · ${paces} · <span class="target-speed">${toMph(speed).toFixed(1)} mph</span>`
+      : `${label.rank} · ${paces}`;
     this.targetTags.innerHTML = label.tags.length
       ? label.tags.map((t) => `<span class="${t.tone}">${t.text}</span>`).join(' · ')
       : '<span class="idle">unaware</span>';

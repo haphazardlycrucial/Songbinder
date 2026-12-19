@@ -153,15 +153,19 @@ export function pointsSpent(primaries) {
   return PRIMARY_IDS.reduce((sum, id) => sum + Math.max(0, (primaries[id] ?? BASE_STAT) - BASE_STAT), 0);
 }
 
-/** Keep a point spread legal: integers, base 10, and at most FREE_POINTS spent. */
-export function normalizePrimaries(input = {}) {
+/**
+ * Keep a point spread legal: integers, base 10, and at most `budget` spent.
+ * The budget is the creation points plus one per level, so the Player passes
+ * its own total in; nothing else may hand out points.
+ */
+export function normalizePrimaries(input = {}, budget = FREE_POINTS) {
   const out = createPrimaries();
-  let budget = FREE_POINTS;
+  let left = Math.max(0, Math.floor(budget));
   for (const id of PRIMARY_IDS) {
     const wanted = Math.max(BASE_STAT, Math.floor(Number(input[id] ?? BASE_STAT)));
-    const extra = Math.min(wanted - BASE_STAT, budget);
+    const extra = Math.min(wanted - BASE_STAT, left);
     out[id] = BASE_STAT + extra;
-    budget -= extra;
+    left -= extra;
   }
   return out;
 }

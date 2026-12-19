@@ -73,6 +73,76 @@ body {
   color: var(--ink);
 }
 
+/* Resource totals: four quiet chips under the place name. */
+.resource-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-left: 2px;
+}
+.res-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px 3px 6px;
+  border-radius: 3px;
+  background: rgba(8, 12, 10, 0.55);
+  border: 1px solid rgba(232, 220, 190, 0.14);
+  color: #c9bfa3;
+  font-size: 11px;
+  line-height: 1;
+}
+.res-chip i {
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+  background: var(--res-color, #c2aa82);
+}
+.res-chip[data-res='ore'] {
+  --res-color: #c2aa82;
+}
+.res-chip[data-res='pelts'] {
+  --res-color: #c58b5a;
+}
+.res-chip[data-res='meat'] {
+  --res-color: #c96a52;
+}
+.res-chip[data-res='fish'] {
+  --res-color: #7fb8c9;
+}
+.res-chip[data-gold] {
+  --res-color: #e0b24a;
+}
+.res-chip b {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+.res-chip em {
+  font-style: normal;
+  opacity: 0.72;
+  text-transform: uppercase;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+}
+.res-chip.res-open {
+  pointer-events: auto;
+  cursor: pointer;
+  font-family: var(--sans);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gold);
+  background: rgba(8, 12, 10, 0.7);
+  border-color: rgba(200, 167, 94, 0.35);
+}
+.res-chip.res-open:hover,
+.res-chip.res-open:focus-visible {
+  background: rgba(200, 167, 94, 0.16);
+  color: var(--ink);
+  outline: none;
+}
+
 /* Compass — a hairline strip of sky, ticks and quiet markers */
 .compass {
   position: absolute;
@@ -399,6 +469,18 @@ body {
   text-overflow: ellipsis;
 }
 
+.pf-level {
+  font-family: var(--sans);
+  font-size: 8.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #0d110c;
+  background: var(--gold);
+  padding: 1px 5px;
+  border-radius: 2px;
+  opacity: 0.9;
+}
+
 .pf-role {
   font-family: var(--sans);
   font-size: 8.5px;
@@ -429,6 +511,25 @@ body {
   transition: background 0.3s;
 }
 
+/* The thin bar under vitality: progress to the next level. */
+.pf-xp {
+  display: block;
+  height: 3px;
+  margin: 0 0 4px;
+  background: rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+
+.pf-xp-fill {
+  display: block;
+  height: 100%;
+  width: 100%;
+  transform: scaleX(0);
+  transform-origin: left;
+  background: linear-gradient(90deg, #8a6d2f, var(--gold));
+  box-shadow: 0 0 8px rgba(200, 167, 94, 0.4);
+}
+
 .pf-foot {
   display: flex;
   align-items: baseline;
@@ -442,6 +543,11 @@ body {
 
 .pf-hp-max {
   color: var(--ink-dim);
+}
+
+.cs-level {
+  color: var(--gold);
+  font-weight: 400;
 }
 
 .pf-state {
