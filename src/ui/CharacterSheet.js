@@ -44,6 +44,9 @@ export class CharacterSheet {
 
     this.root = root;
     this.tip = root.querySelector('.cs-tip');
+    // Re-runs the tooltip that is on screen, so a spent point updates its
+    // "Now:" line without the pointer having to leave the row and come back.
+    this.tipRefresh = null;
     this.pointsEl = root.querySelector('.cs-points');
     this.primaryRows = new Map();
     this.derivedRows = new Map();
@@ -124,6 +127,7 @@ export class CharacterSheet {
   }
 
   showPrimaryTip(stat, anchor) {
+    this.tipRefresh = () => this.showPrimaryTip(stat, anchor);
     const d = this.player.derived;
     this.showTip(
       anchor,
@@ -132,6 +136,7 @@ export class CharacterSheet {
   }
 
   showDerivedTip(stat, anchor) {
+    this.tipRefresh = () => this.showDerivedTip(stat, anchor);
     this.showTip(anchor, `${stat.name}\n\n${stat.detail}\n\nNow: ${stat.format(this.player.derived)}`);
   }
 
@@ -148,6 +153,7 @@ export class CharacterSheet {
   }
 
   hideTip() {
+    this.tipRefresh = null;
     this.tip.classList.add('is-hidden');
   }
 
@@ -174,6 +180,9 @@ export class CharacterSheet {
     for (const stat of DERIVED) {
       this.derivedRows.get(stat.id).querySelector('.cs-value').textContent = stat.format(d);
     }
+
+    // A point spent while a tooltip is open must refresh its "Now:" line too.
+    if (this.tipRefresh && !this.tip.classList.contains('is-hidden')) this.tipRefresh();
   }
 
   show() {
