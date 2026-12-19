@@ -111,6 +111,9 @@ export class Enemy {
     // A pack member is given a meeting point by the EnemyManager now and then;
     // it ambles there and waits until the manager lets the pack go.
     this.packMeet = null;
+    // Where a walker last stood still and for how long; see wanderWorld.
+    this.stuckAnchor = null;
+    this.stuckTime = 0;
 
     this.cooldown = 0;
     this.attack = { active: false, phase: 0, landed: false, target: null };
@@ -206,6 +209,8 @@ export class Enemy {
     this.wanderTarget = { ...this.home };
     this.wanderWait = 1 + Math.random() * 2;
     this.packMeet = null;
+    this.stuckAnchor = null;
+    this.stuckTime = 0;
     this.animSpeed = 0;
     this.vitality = this.vitalityMax;
     this.dead = false;
@@ -655,14 +660,87 @@ export class Enemy {
     if (Math.hypot(dx, dz) < 2.2) {
       this.pickWorldPoint();
       this.wanderWait = 1 + Math.random() * 3;
+      this.stuckAnchor = null;
+      this.stuckTime = 0;
       return;
     }
     const speed = Math.min(this.def.wanderSpeed, this.currentSpeed);
     const goal = this.routeTo(this.wanderTarget.x, this.wanderTarget.z);
     this.steerTo(goal.x, goal.z, speed, dt);
+    // Straight-line steering can wedge a walker against a tent, a totem or a
+    // house, where every step forward is pushed straight back. Standing in
+    // one spot for a spell while still trying to walk means it is wedged:
+    // head for a clear point nearby that leads back out into the open.
+    const a = this.stuckAnchor;
+    if (!a) {
+      this.stuckAnchor = { x: this.position.x, z: this.position.z };
+      this.stuckTime = 0;
+      return;
+    }
+    if (Math.hypot(this.position.x - a.x, this.position.z - a.z) > 1.4) {
+      this.stuckAnchor.x = this.position.x;
+      this.stuckAnchor.z = this.position.z;
+      this.stuckTime = 0;
+      return;
+    }
+    this.stuckTime += dt;
+    if (this.stuckTime >= 2) {
+      this.stuckTime = 0;
+      this.stuckAnchor = null;
+      this.wanderTarget = this._nearbyWorldPoint() ?? this._pickWorldPoint();
+    }
   }
 
-  pickWorldPoint() {
+  /**
+   * Closest camp, village or kingdom ground the point is inside, with its
+   * keep-out radius. Wayfarers walk the open vale: a destination inside a
+   * settlement ends with them wedged among its props, so those are skipped.
+   */
+  _settlementAt(x, z) {
+    const data = this.world.data;
+    let best = null;
+    const consider = (cx, cz, r) => {
+      const d = Math.hypot(x - cx, z - cz);
+      if (d < r && (!best || r - d > best.depth)) best = { x: cx, z: cz, r, depth: r - d };
+    };
+    for (const t of data.tribes ?? []) consider(t.x, t.z, t.radius + t.clearing + 6);
+    for (const v of data.villages ?? []) consider(v.x, v.z, (v.clear ?? 30) + 6);
+    const k = data.kingdom;
+    if (k) consider(k.x, k.z, (k.radius ?? 100) + 6);
+    return best;
+  }
+
+  _inSettlement(x, z) {
+    return this._settlementAt(x, z) !== null;
+  }
+
+  /** A clear point a few metres off, leading out of a camp when inside one. */
+  _nearbyWorldPoint() {
+    const limit = (this.world.data?.radius ?? 500) - 25;
+    const here = this._settlementAt(this.position.x, this.position.z);
+    const out = here ? Math.atan2(this.position.z - here.z, this.position.x - here.x) : null;
+    for (let i = 0; i < 24; i++) {
+      const a = out == null ? Math.random() * TAU : out + (Math.random() - 0.5) * 1.6;
+      const r = 6 + Math.random() * 9;
+      const x = this.position.x + Math.cos(a) * r;
+      const z = this.position.z + Math.sin(a) * r;
+      if (Math.hypot(x, z) > limit) continue;
+      if (this.world.insideCave(x, z, 6)) continue;
+      if (this.world.inPeaceGround?.(x, z)) continue;
+      if (this._legTouchesPeace(x, z)) continue;
+      // The point and the middle of the leg to it must both be clear, so the
+      // escape does not simply aim at the far side of the same house.
+      if (this.world.isBlocked(x, z, this.radius + 0.3)) continue;
+      const hx = (this.position.x + x) * 0.5;
+      const hz = (this.position.z + z) * 0.5;
+      if (this.world.isBlocked(hx, hz, this.radius + 0.1)) continue;
+      return { x, z };
+    }
+    return null;
+  }
+
+  /** A random clear point in the open vale. Returns it and stores it. */
+  _pickWorldPoint() {
     const limit = (this.world.data?.radius ?? 500) - 25;
     for (let i = 0; i < 24; i++) {
       const a = Math.random() * TAU;
@@ -672,10 +750,16 @@ export class Enemy {
       if (this.world.insideCave(x, z, 6)) continue;
       if (this.world.inPeaceGround?.(x, z)) continue;
       if (this._legTouchesPeace(x, z)) continue;
+      if (this._inSettlement(x, z)) continue;
       if (this.world.isBlocked(x, z, this.radius)) continue;
       this.wanderTarget = { x, z };
-      return;
+      return this.wanderTarget;
     }
+    return this.wanderTarget;
+  }
+
+  pickWorldPoint() {
+    this._pickWorldPoint();
   }
 
   /** True when the straight walk from here to (x, z) would cross the quiet reserve. */
@@ -885,6 +969,8 @@ export class Enemy {
     this.targetYaw = this.yaw;
     this.vitality = Math.max(0, Math.min(this.vitalityMax, rec.h ?? this.vitality));
     this.wanderTarget = { x: rec.x, z: rec.z };
+    this.stuckAnchor = null;
+    this.stuckTime = 0;
     if (rec.d) {
       this.dead = true;
       this.deathTimer = 0;
