@@ -180,9 +180,11 @@ export class GoldEconomy {
       }
       return { importByGood, importBill, salesByGood, salesPlan };
     });
-    // Only the units the vale actually asks for are sold, good by good, so the
-    // wider-vale books balance: exporters bring in what producers spend out.
+    // Only as much of a good crosses the wider-vale books as the vale both
+    // produces and asks for: the same value on each side. Exporters therefore
+    // earn exactly what the importers spend, whatever the sites manage to make.
     const soldShare = {};
+    const buyShare = {};
     for (const good of this.goods) {
       let imports = 0;
       let sales = 0;
@@ -190,13 +192,17 @@ export class GoldEconomy {
         imports += r.importByGood[good.id] ?? 0;
         sales += r.salesByGood[good.id] ?? 0;
       }
-      soldShare[good.id] = sales > 0 ? Math.min(1, imports / sales) : 1;
+      const traded = Math.min(imports, sales);
+      soldShare[good.id] = sales > 0 ? traded / sales : 0;
+      buyShare[good.id] = imports > 0 ? traded / imports : 0;
     }
 
     this.settlements = defs.map(({ key, name, kind, size, isPlayer, def }, i) => {
       const { importByGood, importBill, salesByGood, salesPlan } = raw[i];
       let outsideSales = 0;
-      for (const [goodId, value] of Object.entries(salesByGood)) outsideSales += value * (soldShare[goodId] ?? 1);
+      let outsideBuys = 0;
+      for (const [goodId, value] of Object.entries(salesByGood)) outsideSales += value * (soldShare[goodId] ?? 0);
+      for (const [goodId, value] of Object.entries(importByGood)) outsideBuys += value * (buyShare[goodId] ?? 0);
       return {
         key,
         name,
@@ -208,8 +214,8 @@ export class GoldEconomy {
         importBill,
         salesPlan,
         // Positive: net income from selling to the wider vale. Negative: net
-        // spending on goods bought from the wider vale.
-        external: importBill - outsideSales,
+        // spending on goods bought from the wider vale. The column sums to 0.
+        external: outsideBuys - outsideSales,
         reserve: 0,
         treasury: 0,
         marketIncome: 0,
@@ -388,19 +394,32 @@ export class GoldEconomy {
       stats.wageShortfall += s.wageBill - paid;
     }
 
-    // 2. Trade with the wider vale: exporters are paid; importers pay what
-    // they have toward their outside purchases.
+    // 2. Trade with the wider vale. Importers pay what they can toward their
+    // outside purchases first; only the gold they actually pay is shared out
+    // to the exporters, pro rata to what each is owed. A short-paying
+    // importer therefore slows the exporters instead of minting new gold.
+    let outsidePaid = 0;
+    let exportOwed = 0;
     for (const s of this.settlements) {
-      if (s.external > 0) {
-        s.treasury += s.external;
-        s.outsideIn += s.external;
-        stats.externalIn += s.external;
-      } else if (s.external < 0) {
+      if (s.external < 0) {
         const want = -s.external;
         const pay = Math.min(want, Math.max(0, s.treasury));
         s.treasury -= pay;
         s.outsidePaid += pay;
-        stats.externalOut += pay;
+        outsidePaid += pay;
+      } else if (s.external > 0) {
+        exportOwed += s.external;
+      }
+    }
+    stats.externalOut += outsidePaid;
+    if (exportOwed > 0 && outsidePaid > 0) {
+      const ratio = Math.min(1, outsidePaid / exportOwed);
+      for (const s of this.settlements) {
+        if (s.external <= 0) continue;
+        const pay = s.external * ratio;
+        s.treasury += pay;
+        s.outsideIn += pay;
+        stats.externalIn += pay;
       }
     }
 
@@ -495,16 +514,16 @@ export class GoldEconomy {
   payTrade(buyerKey, sellerKey, kind) {
     const price = this.prices[kind] ?? 0;
     const buyer = this.byKey.get(buyerKey);
+    // A buyer with no chest cannot take goods: no chest, no sale, no new gold.
+    if (!buyer) return false;
     this.stats.tradeUnits[kind] = (this.stats.tradeUnits[kind] ?? 0) + 1;
-    if (buyer && buyer.treasury + 1e-9 < price) {
+    if (buyer.treasury + 1e-9 < price) {
       this.stats.goldShort[kind] = (this.stats.goldShort[kind] ?? 0) + 1;
       this.stats.goldShortTotal += 1;
       return false;
     }
-    if (buyer) {
-      buyer.treasury -= price;
-      buyer.importsPaid += price;
-    }
+    buyer.treasury -= price;
+    buyer.importsPaid += price;
     const payee = this.byKey.get(sellerKey) ?? this.crown;
     if (payee) {
       payee.treasury += price;
