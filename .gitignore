@@ -6,3 +6,9 @@ dev-server.log
 .DS_Store
 .freebuff/
 .cloud-attachments/
+tools/
+pipeline/_gen/
+__pycache__/
+*.pyc
+.logs/
+package-lock.json

@@ -1,0 +1,29 @@
+# The shrine plinth — the stepped stone dais the crystal floats over.
+#
+# Sculta-Pipe, metres, Z up. Origin = centre of the buried foot, so in the
+# vale it is placed 0.12 m below the ground: the walkable top lands at
+# z = 0.60 (WorldData.shrine.plinthTop) and its flat face is r = 1.5 m
+# (WorldData.shrine.plinthRadius). Keep those two numbers in step with the
+# height lookup in World.heightAt when you change the stack.
+# Rebuild with: bun run models
+
+# ---- Tiers: foot, base, recessed waist, cap with the flat standing top -----
+foot = cyl(1.68, 0.30, segs=12, at=(0, 0, 0.03))
+  | bevel(top_rim, 0.05)
+  | mat("stone_base", color=(0.44, 0.43, 0.37), roughness=0.92)
+base = cyl(1.60, 0.26, segs=12, at=(0, 0, 0.31))
+  | bevel(top_rim, 0.05)
+  | mat("stone", color=(0.50, 0.49, 0.42), roughness=0.9)
+waist = cyl(1.42, 0.18, segs=12, at=(0, 0, 0.52))
+  | mat("stone_dark", color=(0.33, 0.32, 0.28), roughness=0.95)
+cap = cyl(1.50, 0.16, segs=12, at=(0, 0, 0.64))
+  | bevel(top_rim, 0.04)
+  | mat("stone_top", color=(0.55, 0.53, 0.45), roughness=0.88)
+
+# ---- Bronze trim: a band in the recessed waist and a ring in the top ------
+band = torus(1.44, 0.04, segs=24, rings=6)
+  | move(0, 0, 0.53)
+  | mat("bronze", color=(0.66, 0.53, 0.28), metallic=0.55, roughness=0.42)
+ring = torus(1.12, 0.022, segs=36, rings=4)
+  | move(0, 0, 0.72)
+  | mat("bronze", color=(0.66, 0.53, 0.28), metallic=0.55, roughness=0.42)

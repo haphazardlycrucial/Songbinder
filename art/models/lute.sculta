@@ -1,0 +1,73 @@
+# Wren's lute — the model on her back.
+#
+# Sculta-Pipe, metres, Z up. The neck runs along +Z, the bowl bulges toward
+# -Y and the soundboard faces +Y; after GLB export the game reads +Z as its
+# local up (+Y) and the soundboard faces the camera behind her (-Z).
+# Origin = centre of the bowl, so it sits on the same joint the old lute did.
+# Rebuild with: bun run models
+#
+# Names that start with "_" are build helpers: they stay out of the scene
+# export, so only the finished parts below reach the game.
+
+# ---- Body: pear-shaped bowl, cut flat for the soundboard -------------------
+_lower = sphere(0.19, segs=10, rings=6)
+  | scale(1, 0.42, 0.95)
+  | move(0, -0.02, -0.055)
+_upper = sphere(0.14, segs=10, rings=6)
+  | scale(1, 0.42, 1.0)
+  | move(0, -0.02, 0.10)
+_body = _lower
+  | add(_upper)
+  | cut(box(1.2, 0.3, 1.2, at=(0, 0.17, 0)))
+  | cut(cyl(0.052, 0.22, segs=12, axis=y, at=(0, 0.09, 0.07)))
+
+soundboard = _body | mat("soundboard", color=(0.66, 0.48, 0.27), roughness=0.75)
+# Dark floor a hand's depth inside the sound hole, so it reads as a hole and
+# not as a well in a solid block (the bowl behind it stays whole).
+_well = cyl(0.054, 0.006, segs=12, axis=y, at=(0, -0.014, 0.07))
+sound_hole = _well | mat("hole", color=(0.06, 0.045, 0.035), roughness=0.9)
+
+# ---- Rosette around the sound hole -----------------------------------------
+rosette = torus(0.064, 0.01, segs=14, rings=4)
+  | rot(90, 0, 0)
+  | move(0, 0.026, 0.07)
+  | mat("rose", color=(0.82, 0.68, 0.36), metallic=0.5, roughness=0.4)
+
+# ---- Bridge and tailpiece ---------------------------------------------------
+bridge = box(0.13, 0.032, 0.03, at=(0, 0.036, -0.095))
+  | bevel(vertical, 0.01)
+  | mat("wood_dark", color=(0.36, 0.23, 0.12), roughness=0.7)
+tail = box(0.07, 0.014, 0.04, at=(0, 0.03, -0.165))
+  | bevel(vertical, 0.006)
+  | mat("wood_dark", color=(0.36, 0.23, 0.12), roughness=0.7)
+
+# ---- Neck, fingerboard, frets -----------------------------------------------
+neck = box(0.052, 0.05, 0.44, at=(0, 0.018, 0.39))
+  | bevel(vertical, 0.012)
+  | mat("neck", color=(0.52, 0.36, 0.20), roughness=0.7)
+board = box(0.056, 0.012, 0.40, at=(0, 0.046, 0.37))
+  | mat("board", color=(0.24, 0.15, 0.09), roughness=0.6)
+frets = box(0.056, 0.007, 0.006, at=[(0, 0.055, 0.28), (0, 0.055, 0.345), (0, 0.055, 0.405), (0, 0.055, 0.46), (0, 0.055, 0.51)])
+  | mat("bone", color=(0.90, 0.86, 0.74), roughness=0.5)
+
+# ---- Pegbox and pegs --------------------------------------------------------
+pegbox = box(0.058, 0.052, 0.10)
+  | rot(-10, 0, 0)
+  | move(0, -0.005, 0.635)
+  | bevel(vertical, 0.01)
+  | mat("neck", color=(0.52, 0.36, 0.20), roughness=0.7)
+pegs = cyl(0.008, 0.09, segs=6, axis=x, at=[(0, -0.005, 0.602), (0, -0.005, 0.633), (0, -0.005, 0.664)])
+  | mat("peg", color=(0.17, 0.11, 0.07), roughness=0.6)
+_knob_a = icosphere(0.014, 0) | scale(0.7, 1, 1)
+knobs = _knob_a
+  | move(0.052, -0.005, 0.602)
+  | add(_knob_a | move(-0.052, -0.005, 0.602))
+  | add(_knob_a | move(0.052, -0.005, 0.633))
+  | add(_knob_a | move(-0.052, -0.005, 0.633))
+  | add(_knob_a | move(0.052, -0.005, 0.664))
+  | add(_knob_a | move(-0.052, -0.005, 0.664))
+  | mat("peg", color=(0.17, 0.11, 0.07), roughness=0.6)
+
+# ---- Strings: bridge to nut, passing over the hole and the fingerboard ------
+strings = box(0.005, 0.006, 0.68, at=[(-0.024, 0.0565, 0.25), (-0.008, 0.0565, 0.25), (0.008, 0.0565, 0.25), (0.024, 0.0565, 0.25)])
+  | mat("string", color=(0.92, 0.88, 0.76), roughness=0.35, metallic=0.3)

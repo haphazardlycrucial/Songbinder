@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import { box, cyl, ball, joint, part } from './ModelUtils.js';
 import { clamp } from '../core/MathUtils.js';
+import { modelMesh } from '../render/ModelKit.js';
+import luteModel from '../models/lute.js';
 
 const SKIN = '#e2b295';
 const SKIN_SHADE = '#c8987c';
@@ -16,8 +18,6 @@ const LEATHER = '#6a4d33';
 const BOOT = '#43331f';
 const HAIR = '#5a3823';
 const HAIR_LIGHT = '#75482b';
-const LUTE_WOOD = '#a97a45';
-const LUTE_DARK = '#6d4a26';
 const GOLD = '#bb9c55';
 
 export function createPlayerModel() {
@@ -108,12 +108,13 @@ export function createPlayerModel() {
   }
 
   // ---- Lute on her back -------------------------------------------------
+  // One mesh from the Sculta model (art/models/lute.sculta, `bun run models`):
+  // the soundboard faces local -Z, out from her back, and the bowl is seated
+  // 5 cm forward so it rests against her instead of sinking into her tunic.
   const lute = joint(torso, { x: 0.02, y: 0.22, z: -0.2, rz: 0.5, rx: 0.12 });
-  lute.add(part(ball(0.19, 0), LUTE_WOOD, { sx: 1, sy: 1.25, sz: 0.42 }));
-  lute.add(part(ball(0.075, 0), LUTE_DARK, { y: -0.02, z: 0.03, sx: 1, sy: 0.6, sz: 0.5 }));
-  lute.add(part(box(0.038, 0.44, 0.032), LUTE_DARK, { y: 0.36 }));
-  lute.add(part(box(0.07, 0.1, 0.045), '#4a331c', { y: 0.6 }));
-  lute.add(part(box(0.03, 0.3, 0.006), '#e8dcc0', { y: 0.33, z: 0.02 }));
+  const luteMesh = modelMesh(luteModel);
+  luteMesh.position.z = -0.05;
+  lute.add(luteMesh);
   torso.add(part(box(0.05, 0.5, 0.03), LEATHER, { x: 0.03, y: 0.24, z: -0.11, rz: 0.5 }));
 
   // ---- Animation --------------------------------------------------------

@@ -12,6 +12,8 @@
 import * as THREE from 'three';
 import { CONFIG } from '../core/Config.js';
 import { boulderGeometry, flatten, merge, paint, place } from '../render/GeoUtils.js';
+import { modelGeometry } from '../render/ModelKit.js';
+import shrinePlinthModel from '../models/shrine_plinth.js';
 import { makeRng, rngRange, TAU } from '../core/MathUtils.js';
 import { FOLIAGE_INDEX } from '../systems/SeasonData.js';
 import {
@@ -488,7 +490,8 @@ export function buildProps(data, terrain, collision, lighting) {
 function buildShrine(data, terrain, collision, lighting, rng) {
   const group = new THREE.Group();
   group.name = 'shrine';
-  const { x: cx, z: cz } = data.shrine;
+  const shrine = data.shrine;
+  const { x: cx, z: cz } = shrine;
   const y0 = terrain.heightAt(cx, cz);
 
   const stones = [];
@@ -513,12 +516,13 @@ function buildShrine(data, terrain, collision, lighting, rng) {
     collision.addCircle(x, z, 0.7, 'shrine');
   }
 
-  const shrine = data.shrine;
-  const plinth = flatten(
-    new THREE.CylinderGeometry(shrine.plinthRadius, shrine.plinthRadius + 0.4, shrine.plinthTop + 0.1, 7)
-  );
-  place(plinth, { x: cx, y: y0 + (shrine.plinthTop + 0.1) * 0.5 - 0.1, z: cz });
-  paint(plinth, new THREE.Color('#7a7568'), rng, 0.1);
+  // The plinth is a Sculta model (art/models/shrine_plinth.sculta): a stepped
+  // dodecagonal dais with a bronze band and a ring inlaid in the top. Its foot
+  // is authored 0.12 m below the ground, so its flat top lands at plinthTop and
+  // its radius matches plinthRadius — the numbers World.heightAt stands on.
+  // Baked colours are already linear, matching the painted stones beside it.
+  const plinth = modelGeometry(shrinePlinthModel).clone();
+  place(plinth, { x: cx, y: y0 - 0.12, z: cz });
   stones.push(plinth);
 
   const mesh = new THREE.Mesh(
